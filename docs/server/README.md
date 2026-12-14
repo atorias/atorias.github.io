@@ -41,7 +41,7 @@
 
 <a class="card" href="/server/security/ssh-hardening.html">
   <h3>SSH 加固与动态 IP 白名单</h3>
-  <p>密钥登录、关闭密码、换端口、lhfw 自动同步腾讯云防火墙</p>
+  <p>密钥登录、关闭密码、换端口、lhfw 自动同步腾讯云防火墙（含 uv 安装、IP 查询源与系统代理排坑）</p>
 </a>
 
 <a class="card" href="/server/security/audit.html">
