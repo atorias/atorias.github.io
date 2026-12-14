@@ -49,9 +49,6 @@ C:\Users\<你>\.ssh\tencent-ap-shanghai.pem
 
 OpenSSH 会检查私钥的 ACL，只要「其他用户或组也能读」就直接拒绝登录，报 `UNPROTECTED PRIVATE KEY FILE` 或 `bad permissions`。两种修法：
 
-- 图形界面：右键 `.pem` → 属性 → 安全 → 高级 → **禁用继承**，然后只保留你自己的条目（[vscode 那页](/foundation/vscode.html)有一句话版说明）。
-- 命令行（PowerShell）：
-
 ```powershell
 icacls "$env:USERPROFILE\.ssh\tencent-ap-shanghai.pem" /inheritance:r /grant:r "$($env:USERNAME):(R)"
 ```

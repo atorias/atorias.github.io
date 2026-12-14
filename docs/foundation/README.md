@@ -19,11 +19,6 @@
   <p>元字符速查、常用表达式、在线测试工具</p>
 </a>
 
-<a class="card" href="/foundation/vscode.html">
-  <h3>VSCode</h3>
-  <p>Remote-SSH 的 pem 权限、离线安装扩展、多光标与替换</p>
-</a>
-
 <a class="card" href="/foundation/usb.html">
   <h3>USB 接口</h3>
   <p>各代 USB 接口类型对照图</p>

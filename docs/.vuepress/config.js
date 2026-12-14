@@ -29,7 +29,6 @@ const sidebar = {
         { text: 'Linux 系统', link: '/foundation/linux.html' },
         { text: '字符编码', link: '/foundation/character-set.html' },
         { text: '正则表达式', link: '/foundation/regex.html' },
-        { text: 'VSCode', link: '/foundation/vscode.html' },
         { text: 'USB 接口', link: '/foundation/usb.html' },
         { text: '开源许可证', link: '/foundation/license.html' },
       ],
