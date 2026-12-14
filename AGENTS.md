@@ -32,9 +32,25 @@ git grep -nE "IDENTIFIED BY '[^<]|PASSWORD=[^<]|passwd=[^<]" -- docs
 
 有命中就改成占位符再提交。
 
+## 发布与历史
+
+- **发布链路**：`push` 到 `main` → GitHub Actions（`.github/workflows/deploy-docs.yml`）→ 构建 → `actions/deploy-pages` 直接发布，**不再使用 `gh-pages` 分支**。
+- 本地 `commit` 不会发布，**只有 `git push` 才会**；也可以在 Actions 页手动 `Run workflow`。
+- 站点地址：https://atorias.github.io/
+
+排障：如果首页 404 但仓库内容正常，多半是 Pages 的发布源被改回了「分支」模式：
+
+```bash
+# 返回 200 说明 Pages 正在发布仓库根目录（源选错了）
+curl -o /dev/null -s -w "%{http_code}\n" https://atorias.github.io/package.json
+```
+
+正确状态是：仓库 **Settings → Pages → Source = GitHub Actions**，上面这条 curl 返回 404。
+
+重置历史时不要再删分支来“清干净”：直接 `git checkout --orphan` 重建根提交后 `git push --force` 即可；分支名和 Pages 配置都不会动。
+
 ## 其他
 
-- **截图**：不要带真实 IP、终端用户名、数据库连接串、完整域名；先在本地打码再贴。
 - **构建产物**：`docs/.vuepress/dist`、`docs/.vuepress/.temp` 已被 `.gitignore` 忽略，不要提交。
 - **不要入库**：`~/.ssh` 下的私钥、`.env`、数据库 dump、包含真实连接串的导出文件。
 - **历史**：本仓库曾因明文口令重置过一次历史；不要指望「删掉最新提交」能抹掉旧内容，写之前就想清楚。

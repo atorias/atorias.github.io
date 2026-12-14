@@ -1,51 +1,67 @@
 name: docs
 
 on:
-  # 每当 push 到 main 分支时触发部署
+  # push 到 main 就构建并发布（本地 commit 不算，必须 push）
   push:
     branches: [main]
-  # 手动触发部署
+  # 手动触发（Pages 源切换后可以用它重新发布）
   workflow_dispatch:
 
+# GitHub Pages 官方部署方式需要的权限
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时间只跑一个发布，避免两次部署互相覆盖
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  docs:
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
-          # “最近更新时间” 等 git 日志相关信息，需要拉取全部提交记录
+          # “最近更新时间”等能力依赖完整 git 历史，保留 0
           fetch-depth: 0
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          # 选择要使用的 pnpm 版本
-          version: 9.13.2
-          # 使用 pnpm 安装依赖
-          run_install: true
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          # 选择要使用的 node 版本
+          # 先装 Node，再装 pnpm；顺序反了会用错版本
           node-version: 20.18.0
-          # 缓存 pnpm 依赖
-          cache: pnpm
 
-      # 运行构建脚本
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.13.2
+
+      - name: Install dependencies
+        # 仓库没有提交 pnpm-lock.yaml，显式关掉 frozen 检查
+        run: pnpm install --no-frozen-lockfile
+
       - name: Build VuePress site
         run: pnpm docs:build
 
-      # 查看 workflow 的文档来获取更多信息
-      # @see https://github.com/crazy-max/ghaction-github-pages
-      - name: Deploy to GitHub Pages
-        uses: crazy-max/ghaction-github-pages@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          # 部署到 gh-pages 分支
-          target_branch: gh-pages
-          # 部署目录为 VuePress 的默认输出目录
-          build_dir: docs/.vuepress/dist
-        env:
-          # @see https://docs.github.com/cn/actions/reference/authentication-in-a-workflow#about-the-github_token-secret
-          GITHUB_TOKEN: ${{ secrets.DEPLOY }}
+          # VuePress 输出目录
+          path: docs/.vuepress/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
