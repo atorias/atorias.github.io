@@ -1,6 +1,12 @@
 /* ==========================================================================
    站点自定义样式
-   主题变量见 @vuepress/theme-default 的 palette（--vp-c-*），这里只做少量覆盖。
+
+   变量名必须是 VuePress 默认主题实际定义的那套：
+     --vp-c-text / --vp-c-text-mute / --vp-c-text-subtle
+     --vp-c-bg / --vp-c-bg-alt / --vp-c-bg-elv
+     --vp-c-border / --vp-c-brand-1
+   主题里没有 --vp-c-text-1 / --vp-c-text-2 —— 之前卡片用了这两个名字，
+   只会走硬编码 fallback（#2c3e50 深灰），暗色模式下就变成深色字配深色底。
    ========================================================================== */
 
 /* 分区落地页的卡片网格：用纯 HTML 写，避免依赖额外组件 */
@@ -16,7 +22,8 @@
   padding: 1rem 1.1rem;
   border: 1px solid var(--vp-c-border, #eaecef);
   border-radius: 8px;
-  color: var(--vp-c-text-1, #2c3e50);
+  background: var(--vp-c-bg-alt, transparent);
+  color: var(--vp-c-text, #2c3e50);
   text-decoration: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
@@ -32,19 +39,20 @@
   padding: 0;
   border-bottom: 0;
   font-size: 1rem;
+  color: var(--vp-c-text, #2c3e50);
 }
 
 .card-grid .card p {
   margin: 0;
   font-size: 0.85rem;
   line-height: 1.55;
-  color: var(--vp-c-text-2, #6a8bad);
+  color: var(--vp-c-text-mute, #6a8bad);
 }
 
 /* 分区落地页顶部的一句话说明 */
 .section-lead {
   margin: 0.5rem 0 1.5rem;
-  color: var(--vp-c-text-2, #6a8bad);
+  color: var(--vp-c-text-mute, #6a8bad);
 }
 
 /* 首页 feature 区域稍微加宽一点，文字更好读 */
