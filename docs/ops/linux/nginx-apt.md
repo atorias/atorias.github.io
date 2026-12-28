@@ -3,7 +3,7 @@
 在 Ubuntu 24.04 上装**稳定分支的最新版** Nginx，并给 Vue 静态站 + Go 后端配好反向代理。
 
 > 实测环境：Ubuntu 24.04（noble）、nginx **1.30.9**（nginx.org stable 分支）。
-> 本文讲 **apt 安装**；需要自定义模块或安装路径时看 [Nginx（源码编译）](/server/linux/nginx.html)。
+> 本文讲 **apt 安装**；需要自定义模块或安装路径时看 [Nginx（源码编译）](/ops/linux/nginx.html)。
 
 ## 0. 版本与路线
 
@@ -159,7 +159,7 @@ sudo chmod -R 2775 /var/www/august
 - 组 `nginx` → worker 进程能读；
 - `2775` 的 setgid 位让新上传的文件自动继承 `nginx` 组。
 
-后端二进制放 `/opt/<app>/bin`，由 systemd 以 `www-data` 或专用用户运行，完整流程见 [Vue + Go 同域名部署](/server/deploy/vue-go.html)。
+后端二进制放 `/opt/<app>/bin`，由 systemd 以 `www-data` 或专用用户运行，完整流程见 [Vue + Go 同域名部署](/ops/deploy/vue-go.html)。
 
 ## 7. 站点配置
 
@@ -285,4 +285,4 @@ Nginx 通了，Go 没起：`systemctl status august`、`ss -ltnp | grep 8080`、
 
 - [nginx.org 官方 Linux 包安装说明](https://nginx.org/en/linux_packages.html)
 - [nginx 下载页（stable / mainline 版本）](https://nginx.org/en/download.html)
-- 同站：[Nginx（源码编译）](/server/linux/nginx.html)、[SSH 加固与动态 IP 白名单](/server/security/ssh-hardening.html)
+- 同站：[Nginx（源码编译）](/ops/linux/nginx.html)、[SSH 加固与动态 IP 白名单](/ops/security/ssh-hardening.html)

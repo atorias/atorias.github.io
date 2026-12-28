@@ -1,7 +1,7 @@
 # nginx
 
 > 本文是**源码编译**路线（需要自定义模块、定制安装路径，或与自编译 OpenSSL 配套时用）。
-> 常规安装建议走 [Nginx（官方 APT 源）](/server/linux/nginx-apt.html)，能直接装到稳定分支的最新版。
+> 常规安装建议走 [Nginx（官方 APT 源）](/ops/linux/nginx-apt.html)，能直接装到稳定分支的最新版。
 
 ## 编译指令
 
@@ -11,7 +11,7 @@ wget https://nginx.org/download/nginx-1.25.4.tar.gz
 tar -zxvf nginx-1.25.4.tar.gz
 mv nginx-1.25.4 nginx
 cd nginx
-# --with-openssl 指向自己编译的版本，见 /server/compile/openssl.html
+# --with-openssl 指向自己编译的版本，见 /ops/compile/openssl.html
 ./configure --prefix=/usr/local/nginx --pid-path=/var/run/nginx/nginx.pid \
     --lock-path=/var/lock/nginx.lock \
     --error-log-path=/var/log/nginx/error.log \

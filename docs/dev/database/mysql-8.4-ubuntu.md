@@ -1,4 +1,4 @@
-﻿# Ubuntu 24.04 安装 MySQL 8.4 LTS
+# Ubuntu 24.04 安装 MySQL 8.4 LTS
 
 在 **腾讯云轻量 1C1G / Ubuntu 24.04** 上从零安装 MySQL 8.4 LTS 的完整过程，包含踩过的坑、参数取舍和备份方案。
 
@@ -629,4 +629,4 @@ sudo apt-get update
 - [MySQL 8.4 官方文档：使用 APT 仓库安装](https://dev.mysql.com/doc/refman/8.4/en/linux-installation-apt-repo.html)
 - [MySQL 8.4.13 Release Notes](https://dev.mysql.com/doc/relnotes/mysql/8.4/en/news-8-4-13.html)
 - [MySQL 官方仓库目录（含各版本 GPG 密钥）](https://repo.mysql.com/)
-- 同站：[MySQL 8.0 的几种安装方式](/database/mysql.html)
+- 同站：[MySQL 8.0 的几种安装方式](/dev/database/mysql.html)

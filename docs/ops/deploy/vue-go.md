@@ -2,7 +2,7 @@
 
 前端 Vue 打包成静态文件由 Nginx 直接发，后端 Go 只监听 `127.0.0.1`，Nginx 把 `/api/` 反代过去。域名/端口只有一个 → **同源，不需要 CORS**，后端进程也不暴露到公网。
 
-> 前置：[Nginx（APT 源）](/server/linux/nginx-apt.html) 已装好（1.30.x）、MySQL 已跑起来、SSH 用 `ubuntu` 登录。
+> 前置：[Nginx（APT 源）](/ops/linux/nginx-apt.html) 已装好（1.30.x）、MySQL 已跑起来、SSH 用 `ubuntu` 登录。
 
 ## 0. 架构与目录
 
@@ -14,10 +14,10 @@
 | 角色 | 路径 | 属主 | 说明 |
 | --- | --- | --- | --- |
 | 前端 | `/var/www/august/admin/` | `ubuntu:nginx` 2775 | SFTP 上传，Nginx 读 |
-| 后端 | `/var/www/august/server/` | `ubuntu:www-data` 2775 | Go 二进制 + 配置，**在文档根之外** |
+| 后端 | `/var/www/august/ops/` | `ubuntu:www-data` 2775 | Go 二进制 + 配置，**在文档根之外** |
 | 日志 | Nginx 文件 + journald | — | 见第 9 节 |
 
-关键点：**Nginx 的 `root` 必须指向 `admin` 子目录**。若指向 `/var/www/august`，`/server/august` 就会被当成静态文件下载（二进制泄露；配置里若有 `.env` 更糟）。
+关键点：**Nginx 的 `root` 必须指向 `admin` 子目录**。若指向 `/var/www/august`，`/ops/august` 就会被当成静态文件下载（二进制泄露；配置里若有 `.env` 更糟）。
 
 ## 1. 一次性准备
 
@@ -177,12 +177,12 @@ rsync -avz --delete -e "ssh -p 22019 -i C:\Users\<你>\.ssh\<你的密钥>.pem" 
 
 ```bash
 # 上传成新名字，不要直接覆盖运行中的二进制
-scp -P 22019 -i key august ubuntu@IP:/var/www/august/server/august.new
+scp -P 22019 -i key august ubuntu@IP:/var/www/august/ops/august.new
 
 ssh -p 22019 -i key ubuntu@IP '
-  chmod 755 /var/www/august/server/august.new
-  mv /var/www/august/server/august /var/www/august/server/august.prev
-  mv /var/www/august/server/august.new /var/www/august/server/august
+  chmod 755 /var/www/august/ops/august.new
+  mv /var/www/august/ops/august /var/www/august/ops/august.prev
+  mv /var/www/august/ops/august.new /var/www/august/ops/august
   sudo systemctl restart august'
 ```
 
@@ -204,7 +204,7 @@ ssh -p 22019 -i key ubuntu@IP '
 
 真需要密钥时再加 `EnvironmentFile`：
 
-`/var/www/august/server/august.env`：
+`/var/www/august/ops/august.env`：
 
 ```ini
 APP_ENV=production
@@ -213,8 +213,8 @@ DB_DSN=app:你的密码@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=true&l
 ```
 
 ```bash
-sudo chown root:www-data /var/www/august/server/august.env
-sudo chmod 640 /var/www/august/server/august.env
+sudo chown root:www-data /var/www/august/ops/august.env
+sudo chmod 640 /var/www/august/ops/august.env
 ```
 
 ### 4.2 unit 文件
@@ -236,7 +236,7 @@ Type=simple
 User=www-data
 Group=www-data
 WorkingDirectory=/var/www/august/server
-ExecStart=/var/www/august/server/august
+ExecStart=/var/www/august/ops/august
 
 # 崩溃 / OOM / panic 都自动拉起
 Restart=always
@@ -272,8 +272,8 @@ journalctl -u august -n 30 --no-pager
 最快的验证方式是**用最终运行身份手动跑一次**，能跑起来 systemd 就一定行：
 
 ```bash
-sudo -u www-data /var/www/august/server/august
-namei -l /var/www/august/server/august     # 逐级确认目录可穿过、文件可执行
+sudo -u www-data /var/www/august/ops/august
+namei -l /var/www/august/ops/august     # 逐级确认目录可穿过、文件可执行
 ```
 
 改完 unit 或修完权限后，清掉累计的失败计数再启动：
@@ -297,11 +297,11 @@ sudo systemctl start august
 ```bash
 # 代码/二进制：ubuntu 管理（部署方便）
 # 运行数据：www-data 可写
-sudo mkdir -p /var/www/august/server/resource/session/default
-sudo chown -R www-data:www-data /var/www/august/server/resource
-sudo chmod -R 2775 /var/www/august/server/resource
+sudo mkdir -p /var/www/august/ops/resource/session/default
+sudo chown -R www-data:www-data /var/www/august/ops/resource
+sudo chmod -R 2775 /var/www/august/ops/resource
 
-sudo -u www-data test -w /var/www/august/server/resource/session/default && echo 可写
+sudo -u www-data test -w /var/www/august/ops/resource/session/default && echo 可写
 ```
 
 两个必须记住的坑：
@@ -591,7 +591,7 @@ curl -I  http://你的域名/                 # 301 → https
 curl -kI https://你的域名/                # 200（自签才需要 -k）
 curl -i  https://你的域名/api/healthz     # ok
 curl -I  https://你的域名/some/route      # 200（SPA 兜底）
-curl -I  http://你的域名/server/august     # 404（二进制不可下载）
+curl -I  http://你的域名/ops/august     # 404（二进制不可下载）
 
 systemctl is-enabled august && systemctl is-active august
 sudo ss -ltnp | grep -E ':80\b|:443\b|:8080\b'   # 8080 必须是 127.0.0.1
@@ -613,18 +613,18 @@ rsync -avz --delete -e "ssh -p 22019 -i key" ./dist/ ubuntu@IP:/var/www/august/a
 
 # 后端
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o august .
-scp -P 22019 -i key august ubuntu@IP:/var/www/august/server/august.new
+scp -P 22019 -i key august ubuntu@IP:/var/www/august/ops/august.new
 ssh -p 22019 -i key ubuntu@IP '
-  chmod 755 /var/www/august/server/august.new &&
-  mv /var/www/august/server/august /var/www/august/server/august.prev &&
-  mv /var/www/august/server/august.new /var/www/august/server/august &&
+  chmod 755 /var/www/august/ops/august.new &&
+  mv /var/www/august/ops/august /var/www/august/ops/august.prev &&
+  mv /var/www/august/ops/august.new /var/www/august/ops/august &&
   sudo systemctl restart august'
 ```
 
 回滚：
 
 ```bash
-mv /var/www/august/server/august.prev /var/www/august/server/august
+mv /var/www/august/ops/august.prev /var/www/august/ops/august
 sudo systemctl restart august
 ```
 
@@ -721,4 +721,4 @@ sudo systemctl restart systemd-journald
 
 ## 参考
 
-- 同站：[Nginx（APT 源）](/server/linux/nginx-apt.html)、[systemd / systemctl](/server/linux/systemctl.html)、[SSH 加固与动态 IP 白名单](/server/security/ssh-hardening.html)、[MySQL 8.4 on Ubuntu 24.04](/database/mysql-8.4-ubuntu.html)
+- 同站：[Nginx（APT 源）](/ops/linux/nginx-apt.html)、[systemd / systemctl](/ops/linux/systemctl.html)、[SSH 加固与动态 IP 白名单](/ops/security/ssh-hardening.html)、[MySQL 8.4 on Ubuntu 24.04](/dev/database/mysql-8.4-ubuntu.html)

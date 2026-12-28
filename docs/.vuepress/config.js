@@ -9,11 +9,10 @@ import { viteBundler } from '@vuepress/bundler-vite'
 const navbar = [
   { text: '首页', link: '/' },
   { text: '基础', link: '/foundation/', activeMatch: '^/foundation/' },
-  { text: '服务器', link: '/server/', activeMatch: '^/server/' },
-  { text: '数据库', link: '/database/', activeMatch: '^/database/' },
   { text: '开发', link: '/dev/', activeMatch: '^/dev/' },
+  { text: '运维', link: '/ops/', activeMatch: '^/ops/' },
   { text: '工具', link: '/tools/', activeMatch: '^/tools/' },
-  { text: '健身', link: '/fitness/', activeMatch: '^/fitness/' },
+  { text: '生活', link: '/fitness/', activeMatch: '^/fitness/' },
 ]
 
 /**
@@ -35,27 +34,27 @@ const sidebar = {
     },
   ],
 
-  '/server/': [
+  '/ops/': [
     {
-      text: '服务器',
-      children: [{ text: '概览', link: '/server/' }],
+      text: '运维',
+      children: [{ text: '概览', link: '/ops/' }],
     },
     {
       text: 'Linux 服务',
       children: [
-        { text: 'Nginx（APT 源）', link: '/server/linux/nginx-apt.html' },
-        { text: 'Nginx（源码编译）', link: '/server/linux/nginx.html' },
-        { text: 'systemd / systemctl', link: '/server/linux/systemctl.html' },
-        { text: 'firewalld', link: '/server/linux/firewalld.html' },
-        { text: 'Redis', link: '/server/linux/redis.html' },
-        { text: '网络与 WiFi', link: '/server/linux/network.html' },
-        { text: '服务器信息采集（sysinfo）', link: '/server/linux/sysinfo.html' },
+        { text: 'Nginx（APT 源）', link: '/ops/linux/nginx-apt.html' },
+        { text: 'Nginx（源码编译）', link: '/ops/linux/nginx.html' },
+        { text: 'systemd / systemctl', link: '/ops/linux/systemctl.html' },
+        { text: 'firewalld', link: '/ops/linux/firewalld.html' },
+        { text: 'Redis', link: '/ops/linux/redis.html' },
+        { text: '网络与 WiFi', link: '/ops/linux/network.html' },
+        { text: '服务器信息采集（sysinfo）', link: '/ops/linux/sysinfo.html' },
       ],
     },
     {
       text: '部署',
       children: [
-        { text: 'Vue + Go 同域名部署', link: '/server/deploy/vue-go.html' },
+        { text: 'Vue + Go 同域名部署', link: '/ops/deploy/vue-go.html' },
       ],
     },
     {
@@ -63,43 +62,25 @@ const sidebar = {
       children: [
         {
           text: 'SSH 加固与动态 IP 白名单',
-          link: '/server/security/ssh-hardening.html',
+          link: '/ops/security/ssh-hardening.html',
         },
-        { text: 'audit 审计日志', link: '/server/security/audit.html' },
+        { text: 'audit 审计日志', link: '/ops/security/audit.html' },
       ],
     },
     {
       text: '编译安装',
       children: [
-        { text: 'OpenSSH', link: '/server/compile/openssh.html' },
-        { text: 'OpenSSL', link: '/server/compile/openssl.html' },
-        { text: 'zlib', link: '/server/compile/zlib.html' },
+        { text: 'OpenSSH', link: '/ops/compile/openssh.html' },
+        { text: 'OpenSSL', link: '/ops/compile/openssl.html' },
+        { text: 'zlib', link: '/ops/compile/zlib.html' },
       ],
     },
     {
       text: 'Windows',
       children: [
-        { text: '系统优化与常用设置', link: '/server/windows/windows.html' },
-        { text: 'nssm 注册服务', link: '/server/windows/nssm.html' },
+        { text: '系统优化与常用设置', link: '/ops/windows/windows.html' },
+        { text: 'nssm 注册服务', link: '/ops/windows/nssm.html' },
       ],
-    },
-  ],
-
-  '/database/': [
-    {
-      text: '数据库',
-      children: [{ text: '概览', link: '/database/' }],
-    },
-    {
-      text: 'MySQL',
-      children: [
-        { text: 'MySQL 8.4 on Ubuntu 24.04', link: '/database/mysql-8.4-ubuntu.html' },
-        { text: 'MySQL 安装与配置（8.0 版）', link: '/database/mysql.html' },
-      ],
-    },
-    {
-      text: '人大金仓',
-      children: [{ text: 'KingbaseES', link: '/database/kingbase.html' }],
     },
   ],
 
@@ -122,6 +103,15 @@ const sidebar = {
         { text: 'PHP / Laravel', link: '/dev/languages/php.html' },
         { text: 'Go', link: '/dev/languages/go.html' },
         { text: '汇编', link: '/dev/languages/assembly.html' },
+      ],
+    },
+    {
+      text: '数据库',
+      children: [
+        { text: '数据库概览', link: '/dev/database/' },
+        { text: 'MySQL 8.4 on Ubuntu 24.04', link: '/dev/database/mysql-8.4-ubuntu.html' },
+        { text: 'MySQL 安装与配置（8.0 版）', link: '/dev/database/mysql.html' },
+        { text: 'KingbaseES（人大金仓）', link: '/dev/database/kingbase.html' },
       ],
     },
   ],
@@ -154,7 +144,7 @@ export default defineUserConfig({
   lang: 'zh-CN',
 
   title: "Demilich' docs",
-  description: '日常开发与运维笔记：Linux、Nginx、数据库、前端与常用工具',
+  description: '全栈开发笔记：基础、前端、语言、数据库、运维部署与常用工具',
   base: '/',
 
   theme: defaultTheme({

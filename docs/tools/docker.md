@@ -54,7 +54,7 @@ docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=<YourStrong@Passw0rd>" \
 
 ### redis7.2
 
-使用自己的 `redis.conf`，挂载进容器（配置项参考 [Redis 服务](/server/linux/redis.html)）。
+使用自己的 `redis.conf`，挂载进容器（配置项参考 [Redis 服务](/ops/linux/redis.html)）。
 
 ```bash
 docker run -p 6379:6379 --name redis72 \

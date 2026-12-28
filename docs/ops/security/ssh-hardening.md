@@ -477,7 +477,7 @@ lhfw run --ip <SSH 的实际公网出口 IP> --apply
 | 云端防火墙 | 轻量控制台 → 防火墙 | 只有 `TCP:22019`，来源是你的 IP `/32` |
 | IP 变了能自动恢复 | 换网络后执行 `lhfw run --apply` | diff 显示删除旧 IP、新增新 IP |
 | lhfw 识别的 IP 正确 | `lhfw run` 的「当前公网 IPv4」对比 `curl https://ip.3322.net` | 两者一致，且是 SSH 的实际出口 IP |
-| 审计留有记录 | `sudo ausearch -k ssh_config`（配置了 [audit 规则](/server/security/audit.html) 时） | 能看到本次改动 |
+| 审计留有记录 | `sudo ausearch -k ssh_config`（配置了 [audit 规则](/ops/security/audit.html) 时） | 能看到本次改动 |
 
 ## 五、常见问题
 
@@ -545,4 +545,4 @@ sudo systemctl restart ssh.socket ssh
 - [腾讯云轻量应用服务器 管理密钥](https://cloud.tencent.com/document/product/1207/44573)
 - [lighthouse-fw 仓库](https://github.com/star-plan/tencent-lighthouse-fw)
 - [Ubuntu 22.10+ 的 sshd socket 激活说明](https://discourse.ubuntu.com/t/sshd-now-uses-socket-based-activation-ubuntu-22-10-and-later/30189)
-- 同站：[audit 审计日志](/server/security/audit.html)、[firewalld](/server/linux/firewalld.html)
+- 同站：[audit 审计日志](/ops/security/audit.html)、[firewalld](/ops/linux/firewalld.html)

@@ -1,6 +1,6 @@
-﻿# MYSQL
+# MYSQL
 
-> 新环境请看 [MySQL 8.4 LTS on Ubuntu 24.04](/database/mysql-8.4-ubuntu.html)，那是目前实际在用的安装流程。本文是 8.0 时代的多种装法与调参记录，留作历史参考。
+> 新环境请看 [MySQL 8.4 LTS on Ubuntu 24.04](/dev/database/mysql-8.4-ubuntu.html)，那是目前实际在用的安装流程。本文是 8.0 时代的多种装法与调参记录，留作历史参考。
 
 ## 下载地址
 
