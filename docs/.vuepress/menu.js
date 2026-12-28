@@ -1,6 +1,6 @@
 /**
  * 站点的导航（navbar）与侧边栏（sidebar）配置。
- * 由 `pnpm docs:admin` 后台「菜单」页生成；也可以手工编辑。
+ * 由 `pnpm run dev` 后台「菜单」页生成；也可以手工编辑。
  */
 export const navbar = [
   {

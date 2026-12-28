@@ -41,7 +41,7 @@ async function api(url, { method = 'GET', body } = {}) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch {
-    throw new Error('无法连接后台服务，请确认 pnpm docs:admin 仍在运行')
+    throw new Error('无法连接后台服务，请确认 pnpm run dev 仍在运行')
   }
   const text = await res.text()
   let data = {}
@@ -879,7 +879,7 @@ async function runBuild() {
   if (state.busy) return
   setBusy(true, '构建中…')
   $('#pub-log').textContent = ''
-  appendLog('▶ pnpm docs:build 运行中…（通常 10~30 秒）')
+  appendLog('▶ pnpm build 运行中…（通常 10~30 秒）')
   try {
     const r = await api('/api/build', { method: 'POST' })
     appendLog(r.output || '（无输出）')

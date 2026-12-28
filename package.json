@@ -5,6 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "dev": "node admin/server.mjs",
+    "build": "vuepress build docs",
     "docs:admin": "node admin/server.mjs",
     "docs:build": "vuepress build docs",
     "docs:clean-dev": "vuepress dev docs --clean-cache",

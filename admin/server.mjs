@@ -2,14 +2,14 @@
 /**
  * 文档后台（本地管理服务）
  *
- * 启动：pnpm docs:admin   （或 node admin/server.mjs）
+ * 启动：pnpm run dev   （或 pnpm dev / node admin/server.mjs）
  * 访问：http://127.0.0.1:7788
  *
  * 能力：
  *   - 浏览 / 搜索 / 编辑 / 新建 / 重命名 / 删除 docs 下的 Markdown
  *   - 上传图片到 docs/.vuepress/public/images
  *   - 编辑导航与侧边栏（docs/.vuepress/menu.js）
- *   - 站内链接检查、构建校验（pnpm docs:build）、git 状态
+ *   - 站内链接检查、构建校验（pnpm build）、git 状态
  *   - 一键发布：git add → commit → push（push 后 GitHub Actions 自动部署 Pages）
  *
  * 只监听 127.0.0.1，并且 API 需要本次启动时生成的随机 token；
@@ -174,7 +174,7 @@ function serializeMenu(navbar, sidebar) {
   const header = [
     '/**',
     ' * 站点的导航（navbar）与侧边栏（sidebar）配置。',
-    ' * 由 `pnpm docs:admin` 后台「菜单」页生成；也可以手工编辑。',
+    ' * 由 `pnpm run dev` 后台「菜单」页生成；也可以手工编辑。',
     ' */',
     '',
   ].join('\n')
@@ -265,7 +265,7 @@ async function gitInfo() {
 }
 
 async function buildSite() {
-  const r = await run('pnpm', ['docs:build'], 300_000)
+  const r = await run('pnpm', ['build'], 300_000)
   return { ok: r.ok, code: r.code, output: (r.stdout + '\n' + r.stderr).trim().slice(-20000) }
 }
 
@@ -277,7 +277,7 @@ async function publish(message, doBuild) {
 
   if (doBuild) {
     const b = await buildSite()
-    pushLog('pnpm docs:build', b.output)
+    pushLog('pnpm build', b.output)
     if (!b.ok) return { ok: false, stage: 'build', log }
   }
 
@@ -609,7 +609,7 @@ server.listen(PORT, HOST, () => {
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    console.error(`端口 ${PORT} 已被占用，换个端口：ADMIN_PORT=7789 pnpm docs:admin`)
+    console.error(`端口 ${PORT} 已被占用，换个端口：ADMIN_PORT=7789 pnpm run dev`)
   } else console.error(err)
   process.exit(1)
 })

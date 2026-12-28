@@ -9,16 +9,26 @@
 在仓库根目录：
 
 ```bash
-pnpm docs:admin
+pnpm run dev
 ```
 
 - 默认访问地址：<http://127.0.0.1:7788>（启动后会自动打开默认浏览器）
-- 不想自动开浏览器：`node admin/server.mjs --no-open`
-- 换端口：`ADMIN_PORT=7789 pnpm docs:admin`
-  - Windows PowerShell：`$env:ADMIN_PORT = 7789; pnpm docs:admin`
+- 不想自动开浏览器：`pnpm run dev -- --no-open`（或 `node admin/server.mjs --no-open`）
+- 换端口：`ADMIN_PORT=7789 pnpm run dev`
+  - Windows PowerShell：`$env:ADMIN_PORT = 7789; pnpm run dev`
 - 停止：终端里 `Ctrl+C`
 
 > 首次运行需要 `pnpm install`（后台的预览用到了 `marked`，已加到 devDependencies）。
+
+命令对照：
+
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm run dev`（可简写 `pnpm dev`） | **启动文档后台**（就是本页） |
+| `pnpm build` | **构建文档站**（等价于原来的 `pnpm docs:build`，CI 也用它） |
+| `pnpm run docs:dev` | VuePress 自己的开发服务器，用来预览真实主题效果 |
+
+`docs:admin`、`docs:build` 作为别名仍然保留，效果和 `dev`、`build` 相同。
 
 ## 三个页面
 
@@ -45,7 +55,7 @@ pnpm docs:admin
 
 - **仓库状态**：当前分支、最近提交、远程地址、领先/落后上游的提交数、所有未提交改动；
 - **检查站内链接**：扫描全部 `.md` 的 Markdown 链接与原始 HTML 的 `href/src`（跳过代码块和行内代码），报告失效的站内链接；
-- **构建校验**：等价于 `pnpm docs:build`，失败时把输出打在日志里；
+- **构建校验**：等价于 `pnpm build`，失败时把输出打在日志里；
 - **提交并推送**：默认先构建校验，然后执行 `git add -A` → `git commit -m <提交信息>` → `git push`。成功后 GitHub Actions 会自动部署，约 80 秒生效，可点「GitHub Actions」查看进度。
 
 提交信息默认是 `docs: update YYYY-MM-DD HH:mm`，可以改成更具体的说明（推荐）。如果当前文档 / 菜单有未保存的编辑，点发布时会先提醒——**未保存的修改不会被提交**。
@@ -72,7 +82,7 @@ pnpm docs:admin
 
 ## 已知限制
 
-- 预览是 `marked` 的近似渲染，不等同于 VuePress 主题的真实效果（容器、提示块、组件、主题样式都不同）。要看真实效果用 `pnpm docs:dev` 或构建后看 `docs/.vuepress/dist`；发布前的构建校验能保证不会构建失败；
+- 预览是 `marked` 的近似渲染，不等同于 VuePress 主题的真实效果（容器、提示块、组件、主题样式都不同）。要看真实效果用 `pnpm run docs:dev` 或构建后看 `docs/.vuepress/dist`；发布前的构建校验能保证不会构建失败；
 - 没有自动保存 / 撤销栈（textarea 本身的 Ctrl+Z 可用）；
 - 图片只能上传和插入，没有单独的图片管理 / 删除界面（直接删 `docs/.vuepress/public/images/` 里的文件即可，删前确认没被引用）；
 - 没有草稿 / 定时发布：`git push` 就是发布，本地 commit 不会上线；
@@ -83,10 +93,10 @@ pnpm docs:admin
 
 | 现象 | 处理 |
 | --- | --- |
-| 提示端口被占用 | 换端口：`ADMIN_PORT=7789 pnpm docs:admin` |
-| 页面提示"无法连接后台服务" | 确认终端里的 `pnpm docs:admin` 还在运行 |
+| 提示端口被占用 | 换端口：`ADMIN_PORT=7789 pnpm run dev` |
+| 页面提示"无法连接后台服务" | 确认终端里的 `pnpm run dev` 还在运行 |
 | 编辑器打开空白 | 左侧点一个文档；或看文件树里有没有标 `!` 的失效链接 |
-| 构建失败 | 看「输出日志」里的报错（和终端 `pnpm docs:build` 一致） |
+| 构建失败 | 看「输出日志」里的报错（和终端 `pnpm build` 一致） |
 | push 失败 | 看日志，通常是网络 / 代理 / 凭据；可先 `git push` 手动推送 |
 | 保存菜单提示链接不存在 | 文件名/路径写错了，或文档还没创建；按错误里的位置改 JSON |
 

@@ -4,7 +4,7 @@ import { viteBundler } from '@vuepress/bundler-vite'
 import { navbar, sidebar } from './menu.js'
 
 /**
- * 导航与侧边栏在 ./menu.js（由 `pnpm docs:admin` 的后台「菜单」页管理）。
+ * 导航与侧边栏在 ./menu.js（由 `pnpm run dev` 启动的后台「菜单」页管理）。
  * 这里只放站点级配置。
  */
 export default defineUserConfig({
