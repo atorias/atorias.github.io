@@ -1041,6 +1041,24 @@ const server = http.createServer(async (req, res) => {
       return await handleApi(req, res, url)
     }
 
+    // 文档里用相对路径引用的图片（./images/xxx.jpg 之类）：快速预览会改写到这里，仅允许 docs 下的图片文件
+    if (url.pathname.startsWith('/doc-assets/') && (req.method === 'GET' || req.method === 'HEAD')) {
+      let rel
+      try {
+        rel = decodeURIComponent(url.pathname.slice('/doc-assets/'.length))
+      } catch {
+        return send(res, 400, { error: 'bad path' })
+      }
+      const absDoc = path.resolve(DOCS, rel)
+      const ext = path.extname(absDoc).toLowerCase()
+      const imageExts = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.ico'])
+      if (!imageExts.has(ext) || !absDoc.startsWith(DOCS + path.sep) || !fs.existsSync(absDoc) || !fs.statSync(absDoc).isFile()) {
+        return send(res, 404, { error: 'not found' })
+      }
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' })
+      return fs.createReadStream(absDoc).pipe(res)
+    }
+
     // 后台界面引用的文档站静态资源（/images/*、/scripts/*），让预览和图片管理页能显示本地图片
     if (
       (url.pathname.startsWith('/images/') || url.pathname.startsWith('/scripts/')) &&

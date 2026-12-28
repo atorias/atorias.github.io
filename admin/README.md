@@ -53,7 +53,7 @@ pnpm run dev
 - **加入菜单**（一键挂进侧边栏）：新建文档成功后会**自动弹出**「加入侧边栏菜单」对话框；已有文档点编辑栏的「加入菜单」按钮。填写菜单标题，选择分区（`sidebar` 的 key）、分组（可新建），确认后直接写入 `docs/.vuepress/menu.js`。已在该菜单里的文档会提示所在位置，不会重复添加。加完后记得去「发布」页构建并推送。
 - 插入图片：点「插入图片」或直接 `Ctrl+V` 粘贴截图 → 上传到 `docs/.vuepress/public/images/` → 在光标处插入 `![name](/images/xxx.png)`。同名文件自动加 `-1` 后缀，单张上限 12MB。
 - 右栏预览，两种模式可切换：
-  - **快速预览**（默认）：`marked` 渲染，350ms 防抖，秒出。站内链接点开对应文档，外链新标签打开，`/images/...` 本地图片也能显示。
+  - **快速预览**（默认）：`marked` 渲染，350ms 防抖，秒出。站内链接点开对应文档，外链新标签打开，`/images/...` 本地图片也能显示；文档里用相对路径写的图片（如 `./images/x.png`）会按当前文档所在目录解析（后台改写为 `/doc-assets/...`）也能显示。
   - **真实主题**：点「真实主题」后，后台按需启动一个 **VuePress dev server**（首次约 5~30 秒），用 iframe 加载当前文档的真实主题页面；之后切换文档、保存都会热更新。栏上有「刷新」和「新标签打开 ↗」（想在完整窗口里看时用）。该服务一直运行到后台退出（或占用端口被回收），不点「真实主题」就不会启动。
 
 #### 编辑器（CodeMirror 6）
@@ -93,7 +93,7 @@ pnpm run editor:build
 
 ### 3. 图片
 
-- 列出 `docs/.vuepress/public/images/` 下的图片：缩略图、文件名、大小、**被引用次数**（可悬停看是哪些文档）/「未引用」标记。
+- 列出 `docs/.vuepress/public/images/` 下的图片：缩略图、文件名、大小、**被引用次数**（可悬停看是哪些文档）/「未引用」标记。本仓库的图片（包括 USB 页的 `usb-types.jpg`）都放在这个目录、文档里用 `/images/xxx` 引用，所以都能在这里统计和管理；用相对路径引用的图片不会出现在本页（后台只管 `public/images`），但快速预览能显示。
 - **引用识别**：扫描 `docs/` 下除构建产物和 `public/` 之外的文本文件（`.md` `.js` `.vue` `.css` `.html` `.json` 等），只要正文里出现文件名（原文或 URL 编码形式）就算被引用 —— 宁可漏报"未引用"，不会误报。所以被某篇文档、菜单、配置提到的图片不会出现在未引用里。
 - **删除**：只有未引用的图片才有删除按钮；「删除未引用（N）」批量清理。服务端删除前会再次核对引用，仍被引用的返回 409 并列出引用位置，不会删。
 - **压缩**：可设「最大宽度」（默认 1920，超宽等比缩小）和「质量」（默认 80）。单张卡片上的「压缩」或「压缩全部图片」。
@@ -185,3 +185,5 @@ admin/
 ```
 
 主要接口（都要 `X-Admin-Token`）：`/api/tree`、`/api/file`（GET/POST）、`/api/file/new|rename|delete`、`/api/search`、`/api/upload`、`/api/preview`、`/api/menu`（GET/POST）、`/api/menu/add`、`/api/images`、`/api/images/delete`、`/api/images/compress`、`/api/git`、`/api/check`、`/api/build`、`/api/publish`、`/api/actions`、`/api/preview/dev/start|status|stop`、`/api/oplog`。
+
+另有静态路由（不需要 token）：`/images/*`、`/scripts/*` → `docs/.vuepress/public/`；`/doc-assets/*` → `docs/` 下的图片文件（给快速预览解析相对图片路径用）。

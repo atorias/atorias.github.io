@@ -890,9 +890,33 @@ async function renderPreview() {
     const data = await api('/api/preview', { method: 'POST', body: { content } })
     if (ed.getValue() !== content) return // 已经改了，丢弃过期结果
     preview.innerHTML = data.html
+    fixRelativePreviewImages()
   } catch {
     /* 预览失败不打扰编辑 */
   }
+}
+
+/**
+ * 快速预览（marked）里的相对图片路径按「当前文档所在目录」解析：
+ * 把 ./images/x.png、images/x.png 改写成后台的 /doc-assets/<相对 docs 的路径>。
+ * 否则浏览器会按后台根路径去请求（如 /images/x.png），只有 public/images 下的图才会碰巧对上。
+ */
+function fixRelativePreviewImages() {
+  if (!state.current) return
+  const baseDir = state.current.includes('/') ? state.current.slice(0, state.current.lastIndexOf('/')) : ''
+  preview.querySelectorAll('img[src]').forEach((img) => {
+    const raw = img.getAttribute('src') || ''
+    if (!raw || /^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(raw)) return // http(s):/data:/绝对路径/锚点 不动
+    let src = raw
+    try { src = decodeURIComponent(raw) } catch { /* 保留原样 */ }
+    const parts = (baseDir ? baseDir + '/' : '').split('/').filter(Boolean)
+    for (const seg of src.split('/')) {
+      if (!seg || seg === '.') continue
+      if (seg === '..') parts.pop()
+      else parts.push(seg)
+    }
+    img.setAttribute('src', '/doc-assets/' + parts.map(encodeURIComponent).join('/'))
+  })
 }
 
 function onPreviewClick(e) {
