@@ -100,6 +100,12 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  /* 非当前分组用中性灰，只有当前分组（.active）才用 accent 绿 */
+  background: var(--vp-c-text-subtle, #c2c2c4);
+  transition: background-color 0.15s ease;
+}
+
+.vp-sidebar-items > li > .vp-sidebar-heading.active::before {
   background: var(--vp-c-accent, #299764);
 }
 
