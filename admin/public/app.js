@@ -1868,9 +1868,18 @@ async function pollDeploy(sha, generation) {
     const badge = $('#deploy-badge')
     badge.className = 'deploy-badge idle'
     badge.textContent = '—'
-    $('#deploy-text').textContent = '获取 Actions 状态失败：' + error.message
+    const limited = /限流/.test(error.message || '')
+    $('#deploy-text').textContent =
+      '获取 Actions 状态失败：' + error.message + (limited ? '（已停止自动重试；可以设置 GITHUB_TOKEN，或稍后点「刷新」）' : '')
     $('#deploy-meta').textContent = ''
-    scheduleDeployPoll(sha, generation)
+    if (limited) {
+      // 被 GitHub 限流时继续轮询只会白费请求，停掉自动重试，留给用户手动刷新
+      state.deploy.active = false
+      stopDeployPoll()
+    } else {
+      state.deploy.sawPending = true
+      scheduleDeployPoll(sha, generation)
+    }
     return
   }
   const run = data.run || null
