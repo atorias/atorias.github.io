@@ -64,7 +64,8 @@ async function api(url, { method = 'GET', body } = {}) {
     data = { error: text }
   }
   if (!res.ok) {
-    const msg = data.errors ? data.errors.join('\n') : data.error || `请求失败（HTTP ${res.status}）`
+    let msg = data.errors ? data.errors.join('\n') : data.error || `请求失败（HTTP ${res.status}）`
+    if (res.status === 403) msg = '后台服务可能重启过（token 已变），按 F5 刷新页面后再试'
     const err = new Error(msg)
     err.data = data
     err.status = res.status
