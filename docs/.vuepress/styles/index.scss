@@ -59,3 +59,107 @@
 .vp-features {
   max-width: 1000px;
 }
+
+/* ==========================================================================
+   侧边栏美化
+   - 分组标题：小字号 + 字距 + 顶部细分隔线 + 绿点，和可点击的子项区分开
+   - 子项：胶囊式圆角，hover 有底色，当前页有 accent 底色 + 左侧色条
+   ========================================================================== */
+
+/* 稍微加宽一点，中文长标题不至于挤 */
+:root {
+  --sidebar-width: 21rem;
+}
+
+/* 分组标题 */
+.vp-sidebar-items > li > .vp-sidebar-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.55rem 0.75rem 0.15rem;
+  padding: 0.55rem 0.35rem 0.3rem;
+  border-top: 1px solid var(--vp-c-border);
+  color: var(--vp-c-text-mute, #6a8bad);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+}
+
+/* 第一个分组不要顶部横线 */
+.vp-sidebar-items > li:first-child > .vp-sidebar-heading {
+  margin-top: 0;
+  padding-top: 0.15rem;
+  border-top: none;
+}
+
+/* 分组标题前的小圆点 */
+.vp-sidebar-items > li > .vp-sidebar-heading::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vp-c-accent, #299764);
+}
+
+/* 当前分组（包含 active 子项）的标题亮一点 */
+.vp-sidebar-items > li > .vp-sidebar-heading.active {
+  color: var(--vp-c-text, #2c3e50);
+}
+
+/* 子项：胶囊式菜单项 */
+.vp-sidebar-items .vp-sidebar-children .vp-sidebar-item:not(.vp-sidebar-heading) {
+  display: block;
+  width: auto;
+  margin: 1px 0.6rem 2px 0.7rem;
+  padding: 0.3rem 0.6rem 0.3rem 0.7rem;
+  border-left: 2px solid transparent;
+  border-radius: 6px;
+  color: var(--vp-c-text, #2c3e50);
+  font-size: 0.9em;
+  line-height: 1.5;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.vp-sidebar-items .vp-sidebar-children .vp-sidebar-item:not(.vp-sidebar-heading):hover {
+  background: var(--vp-c-bg-alt, #f6f6f7);
+  color: var(--vp-c-accent, #299764);
+}
+
+.vp-sidebar-items .vp-sidebar-children .vp-sidebar-item.active:not(.vp-sidebar-heading) {
+  background: var(--vp-c-accent-soft, rgb(16 185 129 / 14%));
+  border-left-color: var(--vp-c-accent, #299764);
+  color: var(--vp-c-accent, #299764);
+  font-weight: 600;
+}
+
+/* 分组标题与子项之间、子项列表与下一个分组的间距 */
+.vp-sidebar-heading + .vp-sidebar-children {
+  margin-bottom: 0.3rem;
+}
+
+/* 当前页的目录（h2/h3）嵌在菜单项下面：做小做淡加左侧竖线，避免和菜单项混在一起 */
+.vp-sidebar-items .vp-sidebar-children .vp-sidebar-children .vp-sidebar-item:not(.vp-sidebar-heading) {
+  margin: 0 0.6rem 0 0.85rem;
+  padding: 0.16rem 0.5rem 0.16rem 0.9rem;
+  border-left: 1px solid var(--vp-c-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--vp-c-text-mute, #6a8bad);
+  font-size: 0.82em;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.vp-sidebar-items .vp-sidebar-children .vp-sidebar-children .vp-sidebar-item:not(.vp-sidebar-heading):hover {
+  color: var(--vp-c-accent, #299764);
+  border-left-color: var(--vp-c-accent, #299764);
+  background: transparent;
+}
+
+/* h3 级别再缩进、再小一点 */
+.vp-sidebar-items .vp-sidebar-children .vp-sidebar-children .vp-sidebar-children .vp-sidebar-item:not(.vp-sidebar-heading) {
+  margin-left: 1.5rem;
+  font-size: 0.78em;
+}
