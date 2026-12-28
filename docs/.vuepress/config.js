@@ -91,17 +91,8 @@ const sidebar = {
       children: [{ text: '概览', link: '/dev/' }],
     },
     {
-      text: '前端',
-      children: [
-        { text: '移动端布局', link: '/dev/frontend/mobile-layout.html' },
-        { text: 'package.json', link: '/dev/frontend/npm/package.html' },
-        { text: '语义化版本与 semver', link: '/dev/frontend/npm/dependency.html' },
-      ],
-    },
-    {
       text: '语言',
       children: [
-        { text: 'PHP / Laravel', link: '/dev/languages/php.html' },
         { text: 'Go', link: '/dev/languages/go.html' },
         { text: '汇编', link: '/dev/languages/assembly.html' },
       ],
@@ -145,7 +136,7 @@ export default defineUserConfig({
   lang: 'zh-CN',
 
   title: "Demilich' docs",
-  description: '全栈开发笔记：基础、前端、语言、数据库、运维部署与常用工具',
+  description: '全栈开发笔记：基础、语言、数据库、运维部署与常用工具',
   base: '/',
 
   theme: defaultTheme({

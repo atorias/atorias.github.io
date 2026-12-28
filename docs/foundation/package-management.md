@@ -234,5 +234,5 @@ rpm -qf /etc/nginx/nginx.conf # 这个文件属于哪个包
 
 ## 参考
 
-- 同站：[Linux 基础](/foundation/linux.html)、[Nginx（APT 源）](/ops/linux/nginx-apt.html)、[MySQL 8.4 on Ubuntu 24.04](/dev/database/mysql-8.4-ubuntu.html)、[PHP / Laravel](/dev/languages/php.html)
+- 同站：[Linux 基础](/foundation/linux.html)、[Nginx（APT 源）](/ops/linux/nginx-apt.html)、[MySQL 8.4 on Ubuntu 24.04](/dev/database/mysql-8.4-ubuntu.html)
 - [阿里云镜像站](https://developer.aliyun.com/mirror/)

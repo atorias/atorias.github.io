@@ -16,7 +16,7 @@ features:
     details: Linux 目录结构与常用命令、字符编码、正则表达式
     link: /foundation/
   - title: 开发
-    details: 前端布局与 npm、PHP / Laravel、Go、汇编、MySQL 与人大金仓
+    details: Go、汇编、MySQL 8.4 / 8.0 与人大金仓 KingbaseES
     link: /dev/
   - title: 运维
     details: Nginx、systemd、防火墙、Redis、SSH 加固、编译安装、Vue + Go 部署、Windows
