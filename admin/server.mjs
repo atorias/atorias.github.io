@@ -873,7 +873,8 @@ async function handleApi(req, res, url) {
     const body = await readBody(req)
     const abs = resolveDocPath(body.path)
     if (typeof body.content !== 'string') throw new HttpError(400, 'content 必须是字符串')
-    await fsp.writeFile(abs, body.content, 'utf8')
+    // 后台保存统一写成 LF（\n）换行
+    await fsp.writeFile(abs, body.content.replace(/\r\n?/g, '\n'), 'utf8')
     return send(res, 200, { ok: true, mtime: Date.now() })
   }
 
@@ -882,7 +883,7 @@ async function handleApi(req, res, url) {
     const abs = resolveDocPath(body.path)
     if (fs.existsSync(abs)) throw new HttpError(409, '文件已存在：' + body.path)
     await fsp.mkdir(path.dirname(abs), { recursive: true })
-    await fsp.writeFile(abs, body.content ?? '', 'utf8')
+    await fsp.writeFile(abs, String(body.content ?? '').replace(/\r\n?/g, '\n'), 'utf8')
     return send(res, 200, { ok: true, path: body.path })
   }
 
