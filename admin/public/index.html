@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>文档后台 · Demilich' docs</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%9A%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon">📚</span><span>文档后台</span><span class="brand-sub">Demilich' docs</span></div>
+    <nav class="tabs" aria-label="功能切换">
+      <button type="button" class="tab active" data-tab="docs">文档</button>
+      <button type="button" class="tab" data-tab="menu">菜单</button>
+      <button type="button" class="tab" data-tab="publish">发布</button>
+    </nav>
+    <div class="top-actions"><a class="site-link" href="https://atorias.github.io" target="_blank" rel="noopener">线上站点 ↗</a></div>
+  </header>
+
+  <main>
+    <!-- ================= 文档 ================= -->
+    <section class="pane active" id="pane-docs">
+      <aside class="filebar">
+        <div class="search-box">
+          <input id="search" type="search" placeholder="搜索正文内容…" autocomplete="off" aria-label="搜索" />
+          <button type="button" id="search-btn" class="btn small">搜索</button>
+        </div>
+        <div id="search-results" class="search-results hidden"></div>
+        <div id="file-tree" class="file-tree" aria-label="文档列表"></div>
+      </aside>
+
+      <section class="editor-pane">
+        <div class="editor-bar">
+          <span id="cur-path" class="cur-path">未打开文档</span>
+          <span id="dirty" class="dirty hidden">● 未保存</span>
+          <span class="spacer"></span>
+          <button type="button" id="btn-new" class="btn" title="新建文档">新建</button>
+          <button type="button" id="btn-rename" class="btn" title="重命名或移动当前文档">重命名</button>
+          <button type="button" id="btn-delete" class="btn" title="删除当前文档">删除</button>
+          <label class="btn" title="上传图片并插入到光标处">插入图片<input id="image-input" type="file" accept="image/*" hidden /></label>
+          <button type="button" id="btn-save" class="btn primary" title="保存（Ctrl+S）">保存 <kbd>Ctrl+S</kbd></button>
+        </div>
+        <textarea id="editor" spellcheck="false" placeholder="从左侧选择一个文档开始编辑，或点「新建」。" aria-label="Markdown 编辑器"></textarea>
+      </section>
+
+      <section class="preview-pane">
+        <div class="preview-bar">预览 <span class="hint">marked 近似渲染，最终样式以构建结果为准</span></div>
+        <div id="preview" class="md-preview"></div>
+      </section>
+    </section>
+
+    <!-- ================= 菜单 ================= -->
+    <section class="pane" id="pane-menu">
+      <div class="pane-inner">
+        <div class="pane-head">
+          <div>
+            <h2>导航与侧边栏</h2>
+            <p class="pane-sub">编辑 <code>docs/.vuepress/menu.js</code> 的 navbar 与 sidebar。保存时会校验链接对应的文档是否存在；改完去「发布」页构建并推送才会生效。</p>
+          </div>
+          <span id="menu-dirty" class="dirty hidden">● 未保存</span>
+        </div>
+        <div class="menu-actions">
+          <button type="button" id="btn-menu-reload" class="btn">重新加载</button>
+          <button type="button" id="btn-menu-format" class="btn">格式化</button>
+          <button type="button" id="btn-menu-save" class="btn primary">保存菜单</button>
+        </div>
+        <div id="menu-errors" class="menu-errors hidden"></div>
+        <div class="menu-grid">
+          <div class="menu-col">
+            <div class="field-head"><span>navbar</span><code>顶部导航</code></div>
+            <textarea id="menu-navbar" class="code-area" spellcheck="false" aria-label="navbar JSON"></textarea>
+          </div>
+          <div class="menu-col">
+            <div class="field-head"><span>sidebar</span><code>左侧边栏（以路径前缀为 key）</code></div>
+            <textarea id="menu-sidebar" class="code-area" spellcheck="false" aria-label="sidebar JSON"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 发布 ================= -->
+    <section class="pane" id="pane-publish">
+      <div class="pane-inner">
+        <div class="pane-head">
+          <div>
+            <h2>构建与发布</h2>
+            <p class="pane-sub">流程：编辑并保存 → 构建校验 → 提交并推送。<code>git push</code> 后 GitHub Actions 会自动构建并部署 GitHub Pages，约 80 秒生效。</p>
+          </div>
+        </div>
+        <div class="publish-grid">
+          <div class="col">
+            <div class="card">
+              <div class="card-head"><h3>仓库状态</h3><button type="button" id="btn-git-refresh" class="btn small">刷新</button></div>
+              <dl class="kv">
+                <dt>分支</dt><dd><code id="git-branch">—</code></dd>
+                <dt>最近提交</dt><dd id="git-last">—</dd>
+                <dt>远程</dt><dd><code id="git-remote">—</code></dd>
+                <dt>与远程</dt><dd id="git-aheadbehind">—</dd>
+              </dl>
+              <div class="changes-head">未提交的改动 <span id="git-change-count" class="muted"></span></div>
+              <div id="git-changes" class="changes"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>提交信息</h3></div>
+              <input id="commit-msg" class="text-input" type="text" autocomplete="off" placeholder="docs: update …" aria-label="提交信息" />
+              <p class="muted small">会作为 <code>git commit -m</code> 的信息；写清楚这批改了什么，方便以后 <code>git log</code> 查。</p>
+              <label class="check"><input id="pub-build" type="checkbox" checked /> 发布前先构建校验（推荐）</label>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <div class="card-head"><h3>操作</h3><span id="pub-status" class="muted small"></span></div>
+              <div class="btn-row">
+                <button type="button" id="btn-check" class="btn" data-busy>检查站内链接</button>
+                <button type="button" id="btn-build" class="btn" data-busy>构建校验</button>
+                <button type="button" id="btn-publish" class="btn primary" data-busy>提交并推送</button>
+              </div>
+              <p class="muted small">「提交并推送」会执行 <code>git add -A</code> → <code>git commit</code> → <code>git push</code>（当前分支 <code>main</code>）。推送后在 Actions 页确认部署结果。</p>
+              <p class="muted small">部署进度：<a id="open-actions" href="https://github.com/atorias/atorias.github.io/actions" target="_blank" rel="noopener">GitHub Actions ↗</a> · 线上：<a href="https://atorias.github.io" target="_blank" rel="noopener">atorias.github.io ↗</a></p>
+            </div>
+            <div class="card log-card">
+              <div class="card-head"><h3>输出日志</h3><button type="button" id="btn-log-clear" class="btn small">清空</button></div>
+              <pre id="pub-log" class="log"></pre>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>本次会话操作记录</h3><button type="button" id="btn-oplog-refresh" class="btn small">刷新</button></div>
+              <div id="oplog" class="oplog"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 id="modal-title"></h3>
+      <p id="modal-hint" class="modal-hint"></p>
+      <input id="modal-input" type="text" autocomplete="off" />
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel" class="btn">取消</button>
+        <button type="button" id="modal-ok" class="btn primary">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>window.ADMIN_TOKEN = '__ADMIN_TOKEN__';</script>
+  <script src="/app.js"></script>
+</body>
+</html>
