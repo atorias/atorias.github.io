@@ -13,6 +13,7 @@
     <nav class="tabs" aria-label="功能切换">
       <button type="button" class="tab active" data-tab="docs">文档</button>
       <button type="button" class="tab" data-tab="menu">菜单</button>
+      <button type="button" class="tab" data-tab="images">图片</button>
       <button type="button" class="tab" data-tab="publish">发布</button>
     </nav>
     <div class="top-actions"><a class="site-link" href="https://atorias.github.io" target="_blank" rel="noopener">线上站点 ↗</a></div>
@@ -38,6 +39,7 @@
           <button type="button" id="btn-new" class="btn" title="新建文档">新建</button>
           <button type="button" id="btn-rename" class="btn" title="重命名或移动当前文档">重命名</button>
           <button type="button" id="btn-delete" class="btn" title="删除当前文档">删除</button>
+          <button type="button" id="btn-add-menu" class="btn" title="把当前文档挂进侧边栏菜单">加入菜单</button>
           <label class="btn" title="上传图片并插入到光标处">插入图片<input id="image-input" type="file" accept="image/*" hidden /></label>
           <button type="button" id="btn-save" class="btn primary" title="保存（Ctrl+S）">保存 <kbd>Ctrl+S</kbd></button>
         </div>
@@ -45,8 +47,28 @@
       </section>
 
       <section class="preview-pane">
-        <div class="preview-bar">预览 <span class="hint">marked 近似渲染，最终样式以构建结果为准</span></div>
-        <div id="preview" class="md-preview"></div>
+        <div class="preview-bar">
+          <div class="seg" id="preview-mode" role="tablist" aria-label="预览方式">
+            <button type="button" class="seg-btn active" data-mode="md" title="marked 近似渲染，速度快；不等于 VuePress 真实样式">快速预览</button>
+            <button type="button" class="seg-btn" data-mode="real" title="VuePress 开发服务器真实主题，首次需启动约 5~30 秒，保存后自动热更新">真实主题</button>
+          </div>
+          <span class="spacer"></span>
+          <a id="real-open" class="btn small hidden" target="_blank" rel="noopener" href="#">新标签打开 ↗</a>
+          <button type="button" id="btn-preview-refresh" class="btn small" title="刷新预览">刷新</button>
+        </div>
+        <div class="preview-body">
+          <div id="preview" class="md-preview"></div>
+          <div id="real-preview-wrap" class="real-preview-wrap hidden">
+            <div id="real-cover" class="real-cover">
+              <div class="real-cover-inner">
+                <div id="real-cover-title" class="real-cover-title">真实主题预览</div>
+                <p id="real-cover-text" class="real-cover-text muted small"></p>
+                <button type="button" id="real-start-btn" class="btn primary">启动预览服务</button>
+              </div>
+            </div>
+            <iframe id="real-preview" class="real-preview" title="VuePress 真实主题预览" src="about:blank"></iframe>
+          </div>
+        </div>
       </section>
     </section>
 
@@ -56,7 +78,7 @@
         <div class="pane-head">
           <div>
             <h2>导航与侧边栏</h2>
-            <p class="pane-sub">编辑 <code>docs/.vuepress/menu.js</code> 的 navbar 与 sidebar。保存时会校验链接对应的文档是否存在；改完去「发布」页构建并推送才会生效。</p>
+            <p class="pane-sub">左侧拖动排序，改动会同步到右侧 JSON；保存时会校验链接对应的文档是否存在。改完去「发布」页构建并推送才会生效。</p>
           </div>
           <span id="menu-dirty" class="dirty hidden">● 未保存</span>
         </div>
@@ -66,16 +88,46 @@
           <button type="button" id="btn-menu-save" class="btn primary">保存菜单</button>
         </div>
         <div id="menu-errors" class="menu-errors hidden"></div>
-        <div class="menu-grid">
-          <div class="menu-col">
-            <div class="field-head"><span>navbar</span><code>顶部导航</code></div>
-            <textarea id="menu-navbar" class="code-area" spellcheck="false" aria-label="navbar JSON"></textarea>
+        <div class="menu-layout">
+          <div class="menu-visual">
+            <div class="field-head"><span>可视化排序</span><code>拖动 ⋮⋮ 或点 ↑ ↓；条目可拖到同一分区的其它分组</code></div>
+            <div id="menu-prefix-tabs" class="prefix-tabs"></div>
+            <div id="menu-visual" class="menu-visual-body"></div>
           </div>
-          <div class="menu-col">
-            <div class="field-head"><span>sidebar</span><code>左侧边栏（以路径前缀为 key）</code></div>
-            <textarea id="menu-sidebar" class="code-area" spellcheck="false" aria-label="sidebar JSON"></textarea>
+          <div class="menu-json">
+            <div class="menu-col">
+              <div class="field-head"><span>navbar</span><code>顶部导航</code></div>
+              <textarea id="menu-navbar" class="code-area code-area-nav" spellcheck="false" aria-label="navbar JSON"></textarea>
+            </div>
+            <div class="menu-col">
+              <div class="field-head"><span>sidebar</span><code>侧边栏 JSON（可直接编辑）</code></div>
+              <textarea id="menu-sidebar" class="code-area code-area-side" spellcheck="false" aria-label="sidebar JSON"></textarea>
+            </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ================= 图片 ================= -->
+    <section class="pane" id="pane-images">
+      <div class="pane-inner">
+        <div class="pane-head">
+          <div>
+            <h2>图片管理</h2>
+            <p class="pane-sub"><code>docs/.vuepress/public/images/</code> 下的图片。被文档 / 配置引用的图片不能删除；压缩保持原文件名和格式，只有体积变小时才覆盖原图。</p>
+          </div>
+          <span id="images-summary" class="muted small"></span>
+        </div>
+        <div class="img-toolbar">
+          <button type="button" id="btn-images-refresh" class="btn">刷新</button>
+          <button type="button" id="btn-images-clean" class="btn danger-outline" data-busy>删除未引用（<span id="img-unused-count">0</span>）</button>
+          <span class="spacer"></span>
+          <label class="inline-field">最大宽度 <input id="img-max-width" type="number" min="200" max="8000" step="100" value="1920" class="num-input" /> px</label>
+          <label class="inline-field">质量 <input id="img-quality" type="number" min="30" max="100" step="5" value="80" class="num-input" /> %</label>
+          <button type="button" id="btn-images-compress" class="btn primary" data-busy>压缩全部图片</button>
+        </div>
+        <div id="images-msg" class="images-msg muted small"></div>
+        <div id="images-grid" class="images-grid"></div>
       </div>
     </section>
 
@@ -85,7 +137,7 @@
         <div class="pane-head">
           <div>
             <h2>构建与发布</h2>
-            <p class="pane-sub">流程：编辑并保存 → 构建校验 → 提交并推送。<code>git push</code> 后 GitHub Actions 会自动构建并部署 GitHub Pages，约 80 秒生效。</p>
+            <p class="pane-sub">流程：编辑并保存 → 构建校验 → 提交并推送。<code>git push</code> 后 GitHub Actions 会自动构建并部署 GitHub Pages，约 80 秒生效；下面的「部署状态」会自动刷新。</p>
           </div>
         </div>
         <div class="publish-grid">
@@ -116,8 +168,16 @@
                 <button type="button" id="btn-build" class="btn" data-busy>构建校验</button>
                 <button type="button" id="btn-publish" class="btn primary" data-busy>提交并推送</button>
               </div>
-              <p class="muted small">「提交并推送」会执行 <code>git add -A</code> → <code>git commit</code> → <code>git push</code>（当前分支 <code>main</code>）。推送后在 Actions 页确认部署结果。</p>
-              <p class="muted small">部署进度：<a id="open-actions" href="https://github.com/atorias/atorias.github.io/actions" target="_blank" rel="noopener">GitHub Actions ↗</a> · 线上：<a href="https://atorias.github.io" target="_blank" rel="noopener">atorias.github.io ↗</a></p>
+              <p class="muted small">「提交并推送」会执行 <code>git add -A</code> → <code>git commit</code> → <code>git push</code>（当前分支 <code>main</code>）。</p>
+              <p class="muted small">线上：<a href="https://atorias.github.io" target="_blank" rel="noopener">atorias.github.io ↗</a></p>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>部署状态 <span class="muted small" style="font-weight:400">GitHub Actions</span></h3><button type="button" id="btn-deploy-refresh" class="btn small">刷新</button></div>
+              <div class="deploy-row">
+                <span id="deploy-badge" class="deploy-badge idle">—</span>
+                <span id="deploy-text" class="deploy-text muted small">尚未查询</span>
+              </div>
+              <p id="deploy-meta" class="muted small"></p>
             </div>
             <div class="card log-card">
               <div class="card-head"><h3>输出日志</h3><button type="button" id="btn-log-clear" class="btn small">清空</button></div>
@@ -135,6 +195,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <!-- 通用单输入框 / 确认框 -->
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <h3 id="modal-title"></h3>
@@ -143,6 +204,39 @@
       <div class="modal-actions">
         <button type="button" id="modal-cancel" class="btn">取消</button>
         <button type="button" id="modal-ok" class="btn primary">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 加入菜单 -->
+  <div id="add-menu-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-menu-heading">
+    <div class="modal-card add-menu-card">
+      <h3 id="add-menu-heading">加入侧边栏菜单</h3>
+      <p id="add-menu-doc" class="modal-hint"></p>
+      <div class="form-row">
+        <label for="add-menu-text">菜单标题</label>
+        <input id="add-menu-text" type="text" autocomplete="off" placeholder="左侧栏里显示的文字" />
+      </div>
+      <div class="form-row">
+        <label for="add-menu-prefix">分区（sidebar 的 key）</label>
+        <select id="add-menu-prefix"></select>
+      </div>
+      <div class="form-row hidden" id="add-menu-prefix-row">
+        <label for="add-menu-prefix-input">新分区路径</label>
+        <input id="add-menu-prefix-input" type="text" placeholder="/notes/" />
+      </div>
+      <div class="form-row">
+        <label for="add-menu-group">分组</label>
+        <select id="add-menu-group"></select>
+      </div>
+      <div class="form-row hidden" id="add-menu-group-row">
+        <label for="add-menu-group-input">新分组名称</label>
+        <input id="add-menu-group-input" type="text" placeholder="例如：常用" />
+      </div>
+      <p id="add-menu-error" class="add-menu-error hidden"></p>
+      <div class="modal-actions">
+        <button type="button" id="add-menu-cancel" class="btn">取消</button>
+        <button type="button" id="add-menu-ok" class="btn primary">加入菜单</button>
       </div>
     </div>
   </div>

@@ -1,8 +1,18 @@
 # 文档后台
 
-一个只在本机运行的文档管理后台，用来管理本仓库 `docs/` 下的 Markdown、菜单配置，并一键构建 + 提交 + 推送到 GitHub（推送后由 Actions 自动部署到 https://atorias.github.io）。
+一个只在本机运行的文档管理后台，用来管理本仓库 `docs/` 下的 Markdown、菜单配置和图片，并一键构建 + 提交 + 推送到 GitHub（推送后由 Actions 自动部署到 https://atorias.github.io）。
 
 不依赖框架：服务端是 Node 内置 `http`（`admin/server.mjs`），界面是 `admin/public/` 下的原生 HTML/CSS/JS。`admin/` 不在 `docs/` 里，**不会被打包进站点**。
+
+## 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm run dev`（可简写 `pnpm dev`） | **启动文档后台**（本页） |
+| `pnpm build` | **构建文档站**（等价于原来的 `pnpm docs:build`，CI 也用它） |
+| `pnpm run docs:dev` | VuePress 自己的开发服务器，用来预览真实主题效果 |
+
+`docs:admin`、`docs:build` 作为别名仍然保留，效果和 `dev`、`build` 相同。
 
 ## 启动
 
@@ -14,23 +24,23 @@ pnpm run dev
 
 - 默认访问地址：<http://127.0.0.1:7788>（启动后会自动打开默认浏览器）
 - 不想自动开浏览器：`pnpm run dev -- --no-open`（或 `node admin/server.mjs --no-open`）
-- 换端口：`ADMIN_PORT=7789 pnpm run dev`
+- 换后台端口：`ADMIN_PORT=7789 pnpm run dev`
   - Windows PowerShell：`$env:ADMIN_PORT = 7789; pnpm run dev`
-- 停止：终端里 `Ctrl+C`
+- 真实主题预览的 VuePress dev server 端口从 `8090` 开始向后找空闲端口；可用 `ADMIN_PREVIEW_PORT` 改起点
+- 停止：终端里 `Ctrl+C`（后台启动的 VuePress 预览服务会一起退出）
 
-> 首次运行需要 `pnpm install`（后台的预览用到了 `marked`，已加到 devDependencies）。
+> 首次运行需要 `pnpm install`：预览用 `marked`，图片压缩用 `sharp`，都在 devDependencies 里。
 
-命令对照：
+可选环境变量：
 
-| 命令 | 作用 |
-| --- | --- |
-| `pnpm run dev`（可简写 `pnpm dev`） | **启动文档后台**（就是本页） |
-| `pnpm build` | **构建文档站**（等价于原来的 `pnpm docs:build`，CI 也用它） |
-| `pnpm run docs:dev` | VuePress 自己的开发服务器，用来预览真实主题效果 |
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `ADMIN_HOST` | `127.0.0.1` | 监听地址。**不要改成 `0.0.0.0` 暴露出去** |
+| `ADMIN_PORT` | `7788` | 后台端口 |
+| `ADMIN_PREVIEW_PORT` | `8090` | 真实预览 dev server 的起始端口（自动找空闲的） |
+| `GITHUB_TOKEN` | 空 | 查询 Actions 状态用。不设也能用（公开仓库匿名限额 60 次/小时）；频繁刷新被限流、或仓库是私有的，就设一个只读 token |
 
-`docs:admin`、`docs:build` 作为别名仍然保留，效果和 `dev`、`build` 相同。
-
-## 三个页面
+## 四个页面
 
 ### 1. 文档
 
@@ -38,25 +48,46 @@ pnpm run dev
 - 搜索：按正文内容搜索（最多返回 60 条），点结果会打开文件并选中那一行。
 - 中栏：Markdown 编辑器。`Ctrl+S` 保存；标题栏显示当前路径和「● 未保存」。
 - 新建 / 重命名 / 删除：路径都相对 `docs/`（如 `ops/linux/redis.md`），自动补 `.md`、自动建父目录；重命名或删除文档时，侧边栏里指向它的链接会自动改 / 删。
+- **加入菜单**（一键挂进侧边栏）：新建文档成功后会**自动弹出**「加入侧边栏菜单」对话框；已有文档点编辑栏的「加入菜单」按钮。填写菜单标题，选择分区（`sidebar` 的 key）、分组（可新建），确认后直接写入 `docs/.vuepress/menu.js`。已在该菜单里的文档会提示所在位置，不会重复添加。加完后记得去「发布」页构建并推送。
 - 插入图片：点「插入图片」或直接 `Ctrl+V` 粘贴截图 → 上传到 `docs/.vuepress/public/images/` → 在光标处插入 `![name](/images/xxx.png)`。同名文件自动加 `-1` 后缀，单张上限 12MB。
-- 右栏：实时预览（`marked` 渲染，350ms 防抖）。预览里点站内链接会在编辑器打开对应文档，点外链在新标签页打开；`/images/...` 的本地图片也能显示。
+- 右栏预览，两种模式可切换：
+  - **快速预览**（默认）：`marked` 渲染，350ms 防抖，秒出。站内链接点开对应文档，外链新标签打开，`/images/...` 本地图片也能显示。
+  - **真实主题**：点「真实主题」后，后台按需启动一个 **VuePress dev server**（首次约 5~30 秒），用 iframe 加载当前文档的真实主题页面；之后切换文档、保存都会热更新。栏上有「刷新」和「新标签打开 ↗」（想在完整窗口里看时用）。该服务一直运行到后台退出（或占用端口被回收），不点「真实主题」就不会启动。
 
 ### 2. 菜单
 
-编辑 `docs/.vuepress/menu.js` 导出的 `navbar` 和 `sidebar`，两个 JSON 文本框：
+- **可视化排序**（左侧）：按分区（`/foundation/`、`/ops/`…）切换标签；每个分组和条目都能拖拽：
+  - 拖条目：在同一分组内排序，或拖到同一分区的其它分组里（拖到分组空白处 = 追加到末尾）；
+  - 拖分组标题：调整分组顺序；
+  - 每项还有 `↑ ↓` 按钮（触屏 / 不想拖时用），条目上的 `×` 把该项从菜单移除（未保存）。
+- **JSON 编辑**（右侧）：`navbar` 和 `sidebar` 两个文本框，可视化操作会同步写到这里；反过来改 JSON（语法合法的前提下）也会同步到左侧可视化。
+- **保存菜单**：校验结构，并检查每个 `link` 对应的文档是否存在（`/images/`、`/scripts/` 查 `docs/.vuepress/public/`，其余查 `.md` / `README.md`）。不通过会列出具体位置（如 `sidebar[/ops/][1].children[3] 链接不存在：/ops/xxx.html`），**不会写入文件**。若有未保存改动，布局会先提示「● 未保存」。
+- **格式化**：重新缩进 JSON；**重新加载**：丢弃编辑框内容，重新读取 `menu.js`。
 
-- **格式化**：把 JSON 重新缩进；
-- **保存菜单**：先校验结构，再检查每个 `link` 对应的文档是否存在（`/images/`、`/scripts/` 查 `docs/.vuepress/public/`，其余查 `.md` / `README.md`）。校验不通过会列出具体位置（如 `sidebar[/ops/][1].children[3] 链接不存在：/ops/xxx.html`），**不会写入文件**；
-- **重新加载**：丢弃编辑框内容，重新读取 `menu.js`。
+嵌套子分组（`children` 里再套 `children`）目前只能在 JSON 里改，可视化里显示为不可拖动的提示行。
 
-保存只是改文件，**要生效需要去「发布」页构建并推送**。
+### 3. 图片
 
-### 3. 发布
+- 列出 `docs/.vuepress/public/images/` 下的图片：缩略图、文件名、大小、**被引用次数**（可悬停看是哪些文档）/「未引用」标记。
+- **引用识别**：扫描 `docs/` 下除构建产物和 `public/` 之外的文本文件（`.md` `.js` `.vue` `.css` `.html` `.json` 等），只要正文里出现文件名（原文或 URL 编码形式）就算被引用 —— 宁可漏报"未引用"，不会误报。所以被某篇文档、菜单、配置提到的图片不会出现在未引用里。
+- **删除**：只有未引用的图片才有删除按钮；「删除未引用（N）」批量清理。服务端删除前会再次核对引用，仍被引用的返回 409 并列出引用位置，不会删。
+- **压缩**：可设「最大宽度」（默认 1920，超宽等比缩小）和「质量」（默认 80）。单张卡片上的「压缩」或「压缩全部图片」。
+  - 用 `sharp` 重编码，**保持原文件名和格式**：jpeg → mozjpeg；png → 调色板压缩（质量 100 时无损）；webp / avif → 按质量重编码；
+  - 只有新体积更小才覆盖原图，否则记为「已经足够小，未改动」；gif / svg / ico 和动图跳过；
+  - 压缩会直接改磁盘文件，覆盖后原图仍可从 git 历史找回。完成后列表会刷新体积；下方会列出每张的变化和节省总量。
+- 新上传的图片不会自动重新进入当前列表，点「刷新」或切到「图片」页即可。
+
+### 4. 发布
 
 - **仓库状态**：当前分支、最近提交、远程地址、领先/落后上游的提交数、所有未提交改动；
 - **检查站内链接**：扫描全部 `.md` 的 Markdown 链接与原始 HTML 的 `href/src`（跳过代码块和行内代码），报告失效的站内链接；
 - **构建校验**：等价于 `pnpm build`，失败时把输出打在日志里；
-- **提交并推送**：默认先构建校验，然后执行 `git add -A` → `git commit -m <提交信息>` → `git push`。成功后 GitHub Actions 会自动部署，约 80 秒生效，可点「GitHub Actions」查看进度。
+- **提交并推送**：默认先构建校验，然后执行 `git add -A` → `git commit -m <提交信息>` → `git push`。成功后 GitHub Actions 会自动部署，约 80 秒生效。
+- **部署状态**：直接显示最近一次 push 对应的 GitHub Actions 运行：
+  - 徽标：`等待中`（Actions 还没建运行）/ `排队中` / `部署中` / `成功` / `失败` / `已取消` 等；
+  - 文案：`Actions #编号 · workflow 名称 · 用时约 N 秒`，下方是「查看这次运行的日志 ↗」和 commit sha；
+  - 推送成功、发布结束后自动每 8 秒查询一次，直到完成（成功/失败会有 toast）；切到别的页面会暂停，回到「发布」页自动继续；也随时可以点「刷新」。
+  - 查询走 GitHub 匿名 API（公开仓库 60 次/小时）；被限流或仓库私有请设置 `GITHUB_TOKEN`。到达 GitHub 的请求由后台发出，token 不会出现在页面或日志里。
 
 提交信息默认是 `docs: update YYYY-MM-DD HH:mm`，可以改成更具体的说明（推荐）。如果当前文档 / 菜单有未保存的编辑，点发布时会先提醒——**未保存的修改不会被提交**。
 
@@ -66,8 +97,10 @@ pnpm run dev
 | --- | --- |
 | 保存文档 | `docs/<路径>.md` |
 | 新建 / 重命名 / 删除 | `docs/` 下对应 `.md`，必要时连带 `docs/.vuepress/menu.js` 的侧边栏链接 |
+| 加入菜单 / 可视化排序 / 保存菜单 | `docs/.vuepress/menu.js`（会重写成 `JSON.stringify(..., null, 2)` 的格式，文件头注释会更新） |
 | 上传图片 | `docs/.vuepress/public/images/<文件名>` |
-| 保存菜单 | `docs/.vuepress/menu.js`（会重写成 `JSON.stringify(..., null, 2)` 的格式，文件头注释会更新） |
+| 压缩图片 | 原地覆盖 `docs/.vuepress/public/images/<文件名>`（仅当体积变小） |
+| 删除图片 | 删除 `docs/.vuepress/public/images/<文件名>` |
 | 构建 | `docs/.vuepress/dist`、`.temp` 等（已被 `.gitignore` 忽略） |
 | 发布 | 上面所有改动的 `git add -A` + commit + push |
 
@@ -78,14 +111,18 @@ pnpm run dev
 - 只监听 `127.0.0.1`，不对外网开放；
 - 每次启动生成随机 token，嵌在页面里；所有 `/api/*` 请求都要带 `X-Admin-Token` 头，直接调接口没有 token 会 403；
 - **这个 token 不是登录体系**：任何能打开 `http://127.0.0.1:7788/` 的人都能从页面里拿到它。它防的是跨站请求 / 误调用，真正的隔离是"只监听本机"；
-- 进程能执行构建和 `git push`，能力等同于当前用户。**不要**把它部署到公网，也不要把 `ADMIN_HOST` 改成 `0.0.0.0` 暴露出去。
+- 进程能执行构建、`git push`、启动 VuePress dev server。**不要**把它部署到公网，也不要把 `ADMIN_HOST` 改成 `0.0.0.0` 暴露出去；
+- `GITHUB_TOKEN` 只从环境变量读取，用于请求 GitHub API，不写入文件、不回显。
 
 ## 已知限制
 
-- 预览是 `marked` 的近似渲染，不等同于 VuePress 主题的真实效果（容器、提示块、组件、主题样式都不同）。要看真实效果用 `pnpm run docs:dev` 或构建后看 `docs/.vuepress/dist`；发布前的构建校验能保证不会构建失败；
+- **快速预览**是 `marked` 近似渲染，不等同于 VuePress 主题（容器、提示块、组件、主题样式都不同）；要看真实效果用「真实主题」或 `pnpm run docs:dev` / 构建产物；
+- **真实主题**依赖 VuePress dev server：首次启动要等几秒，占用一个端口（默认 8090 起）和额外内存；iframe 里显示的是完整的站点页面（窄栏下是移动端样式），要完整窗口看就点「新标签打开 ↗」；后台进程被强杀可能留下 dev server 进程，重新启动会占用下一个端口，必要时手动结束或重启；
 - 没有自动保存 / 撤销栈（textarea 本身的 Ctrl+Z 可用）；
-- 图片只能上传和插入，没有单独的图片管理 / 删除界面（直接删 `docs/.vuepress/public/images/` 里的文件即可，删前确认没被引用）；
+- 图片引用识别是保守的文本匹配（文件名出现在 `docs/` 文本里就算引用），可能把实际没用到的图片判为"被引用"；反过来，只被 `public/scripts/` 里的脚本、外部仓库引用的图片会被判为未引用，删除前留意；
+- 图片压缩只做"同格式、限宽、重编码"，不转换格式；gif / svg / ico / 动图跳过；
 - 没有草稿 / 定时发布：`git push` 就是发布，本地 commit 不会上线；
+- Actions 状态来自 GitHub 公开 API，匿名有 60 次/小时限额（轮询几次发布通常够用）；
 - 操作记录只在内存里（最多 30 条），重启服务后清空；
 - 固定面向本仓库（脚本里的 `docs`、`docs/.vuepress/menu.js`、分支 `main` 等路径按仓库约定写死）。
 
@@ -95,19 +132,25 @@ pnpm run dev
 | --- | --- |
 | 提示端口被占用 | 换端口：`ADMIN_PORT=7789 pnpm run dev` |
 | 页面提示"无法连接后台服务" | 确认终端里的 `pnpm run dev` 还在运行 |
-| 编辑器打开空白 | 左侧点一个文档；或看文件树里有没有标 `!` 的失效链接 |
+| 「真实主题」启动失败 | 看提示里的 dev server 日志；通常是端口都被占用或依赖没装好（`pnpm install`）。也可以先用「快速预览」 |
 | 构建失败 | 看「输出日志」里的报错（和终端 `pnpm build` 一致） |
 | push 失败 | 看日志，通常是网络 / 代理 / 凭据；可先 `git push` 手动推送 |
 | 保存菜单提示链接不存在 | 文件名/路径写错了，或文档还没创建；按错误里的位置改 JSON |
+| 压缩提示缺少 sharp | 在仓库根目录执行 `pnpm install`；仍不行看 `node_modules/sharp` 是否安装成功 |
+| 删除图片被拒（409） | 图片仍被引用，错误里有引用它的文件；先改文档再删，或在 JSON 里手动确认 |
+| 部署状态显示"获取失败"或限流 | 等一会儿点刷新；频繁使用就设置 `GITHUB_TOKEN` |
+| 拖拽没反应 | 先确认右侧 JSON 语法合法（拖拽时也会提示）；触屏用 `↑ ↓` 按钮 |
 
 ## 文件
 
 ```text
 admin/
-├── server.mjs          # HTTP 服务：静态界面 + /api/* + 构建 / 发布
+├── server.mjs          # HTTP 服务：静态界面 + /api/* + 构建 / 发布 / Actions / 图片 / 预览服务
 ├── public/
 │   ├── index.html      # 页面骨架（token 在这里注入）
 │   ├── style.css       # 样式
 │   └── app.js          # 交互逻辑（原生 JS）
 └── README.md
 ```
+
+主要接口（都要 `X-Admin-Token`）：`/api/tree`、`/api/file`（GET/POST）、`/api/file/new|rename|delete`、`/api/search`、`/api/upload`、`/api/preview`、`/api/menu`（GET/POST）、`/api/menu/add`、`/api/images`、`/api/images/delete`、`/api/images/compress`、`/api/git`、`/api/check`、`/api/build`、`/api/publish`、`/api/actions`、`/api/preview/dev/start|status|stop`、`/api/oplog`。

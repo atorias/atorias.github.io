@@ -4,26 +4,39 @@
 const ADMIN_TOKEN = window.ADMIN_TOKEN || ''
 const SITE = 'https://atorias.github.io'
 const KEY_LAST = 'docs-admin:last-path'
+const NEW_PREFIX = '__new_prefix__'
+const NEW_GROUP = '__new_group__'
+const DEPLOY_POLL_MS = 8000
+const DEPLOY_TIMEOUT_MS = 10 * 60 * 1000
 
 const $ = (sel, root = document) => root.querySelector(sel)
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel))
 
 const editor = $('#editor')
 const preview = $('#preview')
+const previewState = { mode: 'md', dev: null } // dev: { url, port }
 const modal = $('#modal')
 
 const state = {
   docs: [],
   docPaths: new Map(),
   menu: { navbar: [], sidebar: {} },
+  menuPrefix: null,
+  menuDirty: false,
+  menuParseTimer: 0,
   current: null, // 当前打开的文档路径（相对 docs）
   saved: '', // 上次保存的内容
   previewTimer: 0,
-  menuDirty: false,
   busy: false,
   saving: false,
   toastTimer: 0,
   git: null,
+  images: null,
+  addMenu: null, // { path }
+  drag: null,
+  dragEl: null,
+  dropTarget: null,
+  deploy: { sha: null, generation: 0, timer: 0, active: false, sawPending: false, startedAt: 0, last: null },
 }
 
 // ---------------------------------------------------------------------------
@@ -82,13 +95,22 @@ function fmtTime(iso) {
 }
 
 function fmtSize(n) {
-  if (n < 1024) return n + ' B'
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
-  return (n / 1024 / 1024).toFixed(1) + ' MB'
+  const v = Number(n) || 0
+  if (v < 1024) return v + ' B'
+  if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB'
+  return (v / 1024 / 1024).toFixed(1) + ' MB'
 }
 
 function defaultCommitMessage() {
   return 'docs: update ' + fmtDateTime()
+}
+
+/** 文档路径（docs 下）→ 路由 */
+function docPathToRoute(path) {
+  const rel = String(path || '').replace(/\\/g, '/').replace(/^\/+/, '')
+  if (rel === 'README.md') return '/'
+  if (rel.endsWith('/README.md')) return '/' + rel.slice(0, -'README.md'.length)
+  return '/' + rel.replace(/\.md$/, '.html')
 }
 
 /** 路由 → 文档相对路径（docs 下） */
@@ -317,6 +339,7 @@ async function openFile(path, line) {
     schedulePreview(0)
     editor.focus()
     if (line) focusLine(line)
+    if (previewState.mode === 'real' && previewState.dev?.url) setRealIframeSrc()
   } catch (e) {
     toast('打开失败：' + e.message, 'err')
   }
@@ -379,7 +402,7 @@ async function newFile() {
   const dir = state.current ? state.current.replace(/[^/]+$/, '') : ''
   const raw = await ask({
     title: '新建文档',
-    hint: '输入相对 docs 的路径，会自动补 .md；父目录不存在会自动创建。\n例如：ops/linux/redis.md',
+    hint: '输入相对 docs 的路径，会自动补 .md；父目录不存在会自动创建。\n例如：ops/linux/redis.md\n创建后可以直接选分组、填标题，一键加入侧边栏菜单。',
     value: dir,
     placeholder: 'notes/my-new-page.md',
     confirmText: '创建',
@@ -398,7 +421,8 @@ async function newFile() {
     })
     await refreshTree()
     await openFile(path)
-    toast(`已创建 ${path}；记得在「菜单」页把它加进侧边栏`, 'ok')
+    toast(`已创建 ${path}`, 'ok')
+    await startAddToMenu(path)
   } catch (e) {
     toast('创建失败：' + e.message, 'err')
   }
@@ -474,6 +498,190 @@ async function deleteFile() {
 }
 
 // ---------------------------------------------------------------------------
+// 加入菜单（一键挂进侧边栏）
+// ---------------------------------------------------------------------------
+
+function findMenuLocation(route) {
+  const sidebar = state.menu?.sidebar
+  if (!sidebar || typeof sidebar !== 'object' || Array.isArray(sidebar)) return null
+  for (const [prefix, groups] of Object.entries(sidebar)) {
+    if (!Array.isArray(groups)) continue
+    for (const g of groups) {
+      if (g && Array.isArray(g.children) && g.children.some((c) => c && c.link === route)) {
+        return { prefix, group: g.text || '' }
+      }
+    }
+  }
+  return null
+}
+
+function guessMenuPrefix(route) {
+  const sidebar = state.menu?.sidebar
+  if (!sidebar || typeof sidebar !== 'object' || Array.isArray(sidebar)) return null
+  const keys = Object.keys(sidebar)
+    .filter((k) => k !== '/' && route.startsWith(k))
+    .sort((a, b) => b.length - a.length)
+  return keys[0] || null
+}
+
+function showAddMenuError(msg) {
+  const el = $('#add-menu-error')
+  el.textContent = msg || ''
+  el.classList.toggle('hidden', !msg)
+}
+
+function closeAddMenuDialog() {
+  const dlg = $('#add-menu-modal')
+  dlg.classList.add('hidden')
+  dlg.dataset.open = ''
+  state.addMenu = null
+}
+
+function syncAddMenuFields() {
+  $('#add-menu-prefix-row').classList.toggle('hidden', $('#add-menu-prefix').value !== NEW_PREFIX)
+  $('#add-menu-group-row').classList.toggle('hidden', $('#add-menu-group').value !== NEW_GROUP)
+}
+
+function refreshAddMenuGroupOptions({ chooseDefault = false } = {}) {
+  const sidebar = state.menu?.sidebar
+  const pfx = $('#add-menu-prefix').value
+  const groups = sidebar && !Array.isArray(sidebar) && Array.isArray(sidebar[pfx]) ? sidebar[pfx] : []
+  const selG = $('#add-menu-group')
+  const prev = selG.value
+  selG.textContent = ''
+  for (const g of groups) {
+    if (!g || typeof g !== 'object' || !g.text) continue
+    const o = document.createElement('option')
+    o.value = g.text
+    o.textContent = g.text
+    selG.appendChild(o)
+  }
+  const o = document.createElement('option')
+  o.value = NEW_GROUP
+  o.textContent = '＋ 新建分组…'
+  selG.appendChild(o)
+
+  if (chooseDefault) {
+    let last = null
+    try { last = localStorage.getItem('docs-admin:group:' + pfx) } catch { /* ignore */ }
+    if (last && groups.some((g) => g && g.text === last)) selG.value = last
+    else {
+      const good = groups.find((g) => g && Array.isArray(g.children) && g.children.length > 1)
+      if (good) selG.value = good.text
+      else if (groups.some((g) => g && g.text)) selG.value = groups.find((g) => g && g.text).text
+      else selG.value = NEW_GROUP
+    }
+  } else if (prev && Array.from(selG.options).some((x) => x.value === prev)) {
+    selG.value = prev
+  }
+  syncAddMenuFields()
+}
+
+function openAddMenuDialog(path) {
+  const doc = state.docPaths.get(path)
+  if (!doc) {
+    toast('文档不存在：' + path, 'err')
+    return
+  }
+  const route = docPathToRoute(path)
+  const loc = findMenuLocation(route)
+  if (loc) {
+    toast(`该文档已经在菜单中：${loc.prefix} › ${loc.group}`, 'info')
+    return
+  }
+  const sidebar = state.menu?.sidebar && typeof state.menu.sidebar === 'object' && !Array.isArray(state.menu.sidebar)
+    ? state.menu.sidebar
+    : {}
+  const keys = Object.keys(sidebar)
+
+  state.addMenu = { path }
+  $('#add-menu-doc').textContent = `文档：${path}\n路由：${route}`
+  $('#add-menu-text').value = doc.title || path.split('/').pop().replace(/\.md$/, '')
+
+  const selP = $('#add-menu-prefix')
+  selP.textContent = ''
+  for (const k of keys) {
+    const o = document.createElement('option')
+    o.value = k
+    o.textContent = k
+    selP.appendChild(o)
+  }
+  const oNew = document.createElement('option')
+  oNew.value = NEW_PREFIX
+  oNew.textContent = '＋ 新建分区…'
+  selP.appendChild(oNew)
+
+  const guessed = guessMenuPrefix(route) || (route === '/' && keys.includes('/') ? '/' : NEW_PREFIX)
+  selP.value = guessed
+
+  const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+  $('#add-menu-prefix-input').value = dir ? '/' + dir + '/' : '/'
+  $('#add-menu-group-input').value = ''
+
+  refreshAddMenuGroupOptions({ chooseDefault: true })
+  showAddMenuError('')
+  const dlg = $('#add-menu-modal')
+  dlg.classList.remove('hidden')
+  dlg.dataset.open = '1'
+  $('#add-menu-text').focus()
+  $('#add-menu-text').select()
+}
+
+async function startAddToMenu(path) {
+  if (state.menuDirty) {
+    const ok = await ask({
+      title: '菜单有未保存的编辑',
+      hint: '把文档加入菜单会重新读取 menu.js，未保存的菜单编辑会丢失。继续？',
+      confirmText: '丢弃并继续',
+      withInput: false,
+      danger: true,
+    })
+    if (ok === null) return
+  }
+  openAddMenuDialog(path)
+}
+
+async function confirmAddToMenu() {
+  if (!state.addMenu) return
+  const path = state.addMenu.path
+  const text = $('#add-menu-text').value.trim()
+  if (!text) { showAddMenuError('标题不能为空'); $('#add-menu-text').focus(); return }
+
+  let prefix = $('#add-menu-prefix').value
+  if (prefix === NEW_PREFIX) {
+    let np = $('#add-menu-prefix-input').value.trim().replace(/\\/g, '/')
+    if (!np) { showAddMenuError('请填写新分区路径，例如 /notes/'); return }
+    if (!np.startsWith('/')) np = '/' + np
+    if (!np.endsWith('/')) np += '/'
+    prefix = np
+  }
+
+  let group = $('#add-menu-group').value
+  if (group === NEW_GROUP) {
+    group = $('#add-menu-group-input').value.trim()
+    if (!group) { showAddMenuError('请填写新分组名称'); return }
+  }
+
+  const btn = $('#add-menu-ok')
+  btn.disabled = true
+  try {
+    const r = await api('/api/menu/add', { method: 'POST', body: { path, text, prefix, group } })
+    state.menu = r.menu || state.menu
+    if (r.prefix) state.menuPrefix = r.prefix
+    state.menuDirty = false
+    try { localStorage.setItem('docs-admin:group:' + r.prefix, r.group) } catch { /* ignore */ }
+    fillMenuEditors()
+    renderTree()
+    closeAddMenuDialog()
+    toast(`已加入菜单：${r.prefix} › ${r.group}（保存菜单后去「发布」页推送生效）`, 'ok')
+  } catch (e) {
+    showAddMenuError(e.message)
+  } finally {
+    btn.disabled = false
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 搜索
 // ---------------------------------------------------------------------------
 
@@ -535,7 +743,7 @@ async function doSearch() {
 }
 
 // ---------------------------------------------------------------------------
-// 预览 & 图片
+// 快速预览（marked）& 真实主题预览（VuePress dev server）
 // ---------------------------------------------------------------------------
 
 function schedulePreview(delay = 350) {
@@ -544,6 +752,7 @@ function schedulePreview(delay = 350) {
 }
 
 async function renderPreview() {
+  if (previewState.mode !== 'md') return
   const content = editor.value
   try {
     const data = await api('/api/preview', { method: 'POST', body: { content } })
@@ -572,6 +781,107 @@ function onPreviewClick(e) {
   }
 }
 
+function updateRealOpenLink() {
+  const a = $('#real-open')
+  const show = previewState.mode === 'real' && !!previewState.dev?.url && !!state.current
+  a.classList.toggle('hidden', !show)
+  if (show) a.href = previewState.dev.url.replace(/\/$/, '') + docPathToRoute(state.current)
+}
+
+function setRealIframeSrc(cacheBust = false) {
+  if (!previewState.dev?.url || !state.current) return
+  const route = docPathToRoute(state.current)
+  $('#real-preview').src = previewState.dev.url.replace(/\/$/, '') + route + (cacheBust ? '?t=' + Date.now() : '')
+  updateRealOpenLink()
+}
+
+function showRealCover(message, opts = {}) {
+  $('#real-cover').classList.remove('hidden')
+  $('#real-cover-text').textContent = message
+  $('#real-cover-text').classList.toggle('real-cover-error', !!opts.error)
+  $('#real-start-btn').classList.toggle('hidden', !!opts.hideButton)
+  $('#real-start-btn').textContent = opts.buttonText || '启动预览服务'
+}
+
+function hideRealCover() {
+  $('#real-cover').classList.add('hidden')
+}
+
+async function ensureRealPreview() {
+  if (!state.current) {
+    showRealCover('先从左侧打开一个文档，再启动真实主题预览。', { hideButton: true })
+    return
+  }
+  if (previewState.dev?.url) {
+    hideRealCover()
+    setRealIframeSrc()
+    return
+  }
+  showRealCover('正在启动 VuePress 预览服务…\n首次启动约 5~30 秒，之后切换文档和保存都会自动热更新。', { hideButton: true })
+  try {
+    const r = await api('/api/preview/dev/start', { method: 'POST' })
+    previewState.dev = { url: r.url, port: r.port }
+    hideRealCover()
+    if (state.current) setRealIframeSrc()
+  } catch (e) {
+    showRealCover('启动失败：' + e.message, { error: true, buttonText: '重试', hideButton: false })
+  }
+}
+
+async function refreshRealPreview() {
+  if (!state.current) {
+    toast('先打开一个文档', 'info')
+    return
+  }
+  if (!previewState.dev?.url) {
+    await ensureRealPreview()
+    return
+  }
+  try {
+    const st = await api('/api/preview/dev/status')
+    if (!st.running) {
+      previewState.dev = null
+      await ensureRealPreview()
+      return
+    }
+    previewState.dev = { url: st.url, port: st.port }
+    hideRealCover()
+    setRealIframeSrc(true)
+  } catch (e) {
+    toast('刷新真实预览失败：' + e.message, 'err')
+  }
+}
+
+function setPreviewMode(mode) {
+  previewState.mode = mode
+  $$('#preview-mode .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode))
+  $('#preview').classList.toggle('hidden', mode !== 'md')
+  $('#real-preview-wrap').classList.toggle('hidden', mode !== 'real')
+  updateRealOpenLink()
+  if (mode === 'md') {
+    schedulePreview(0)
+  } else if (!state.current) {
+    showRealCover('先从左侧打开一个文档，再启动真实主题预览。', { hideButton: true })
+  } else if (previewState.dev?.url) {
+    hideRealCover()
+    setRealIframeSrc()
+  } else {
+    ensureRealPreview()
+  }
+}
+
+function refreshPreview() {
+  if (previewState.mode === 'md') {
+    renderPreview()
+    return
+  }
+  refreshRealPreview()
+}
+
+// ---------------------------------------------------------------------------
+// 图片：上传 / 管理 / 压缩 / 删除
+// ---------------------------------------------------------------------------
+
 function readAsDataURL(file) {
   return new Promise((resolve, reject) => {
     const fr = new FileReader()
@@ -597,7 +907,7 @@ async function uploadImageFile(file) {
     return
   }
   if (file.size > 12 * 1024 * 1024) {
-    toast('图片太大（上限 12MB），先压缩一下', 'err')
+    toast('图片太大（上限 12MB），先压缩一下或去「图片」页压缩', 'err')
     return
   }
   toast('正在上传图片…', 'info')
@@ -628,16 +938,186 @@ function onPaste(e) {
   }
 }
 
+async function loadImages() {
+  try {
+    const d = await api('/api/images')
+    state.images = d
+    renderImages(d)
+  } catch (e) {
+    $('#images-msg').textContent = '加载失败：' + e.message
+    toast('加载图片列表失败：' + e.message, 'err')
+  }
+}
+
+function renderImages(d) {
+  const grid = $('#images-grid')
+  grid.textContent = ''
+  const imgs = d.images || []
+  $('#images-summary').textContent =
+    `共 ${d.total} 张 · ${fmtSize(d.totalSize)}` + (d.unusedCount ? ` · 未引用 ${d.unusedCount} 张（${fmtSize(d.unusedSize)}）` : ' · 全部被引用')
+  $('#img-unused-count').textContent = String(d.unusedCount || 0)
+  $('#btn-images-clean').disabled = !d.unusedCount
+  if (!imgs.length) {
+    const e = document.createElement('div')
+    e.className = 'empty'
+    e.textContent = '还没有图片（在「文档」页上传 / 粘贴图片）'
+    grid.appendChild(e)
+    return
+  }
+  const sorted = [...imgs].sort((a, b) => (a.used === b.used ? a.name.localeCompare(b.name) : a.used ? 1 : -1))
+  for (const img of sorted) {
+    const card = document.createElement('div')
+    card.className = 'img-card' + (img.used ? '' : ' unused')
+
+    const thumb = document.createElement('div')
+    thumb.className = 'img-thumb'
+    const el = document.createElement('img')
+    el.loading = 'lazy'
+    el.alt = img.name
+    el.src = img.url + '?t=' + Math.round(img.mtime || 0)
+    el.addEventListener('error', () => thumb.classList.add('img-broken'))
+    thumb.appendChild(el)
+
+    const meta = document.createElement('div')
+    meta.className = 'img-meta'
+    const name = document.createElement('div')
+    name.className = 'img-name'
+    name.textContent = img.name
+    name.title = img.name
+    const sub = document.createElement('div')
+    sub.className = 'img-sub'
+    const badge = document.createElement('span')
+    badge.className = 'img-badge ' + (img.used ? 'used' : 'unused')
+    badge.textContent = img.used ? `被 ${img.refs.length} 处引用` : '未引用'
+    badge.title = img.used ? img.refs.join('\n') : '没有被任何文档 / 配置引用'
+    const size = document.createElement('span')
+    size.className = 'img-size'
+    size.textContent = fmtSize(img.size)
+    sub.append(badge, size)
+    meta.append(name, sub)
+
+    const acts = document.createElement('div')
+    acts.className = 'img-actions'
+    const bC = document.createElement('button')
+    bC.type = 'button'
+    bC.className = 'btn small'
+    bC.textContent = '压缩'
+    bC.title = '按上方的最大宽度 / 质量重新压缩这张图'
+    bC.addEventListener('click', () => compressImages([img.name]))
+    acts.appendChild(bC)
+    if (!img.used) {
+      const bD = document.createElement('button')
+      bD.type = 'button'
+      bD.className = 'btn small danger-text'
+      bD.textContent = '删除'
+      bD.addEventListener('click', () => deleteImages([img.name]))
+      acts.appendChild(bD)
+    }
+
+    card.append(thumb, meta, acts)
+    grid.appendChild(card)
+  }
+}
+
+async function compressImages(names) {
+  if (state.busy) return
+  const maxWidth = Number($('#img-max-width').value) || 1920
+  const quality = Number($('#img-quality').value) || 80
+  setBusy(true, '压缩中…')
+  $('#images-msg').textContent = `正在压缩${names && names.length ? ` ${names.length} 张` : '全部'}图片…（大图可能需要几秒）`
+  try {
+    const r = await api('/api/images/compress', {
+      method: 'POST',
+      body: { ...(names && names.length ? { names } : {}), maxWidth, quality },
+    })
+    const parts = (r.results || []).map((x) =>
+      x.error
+        ? `✘ ${x.name}：${x.error}`
+        : x.saved > 0
+          ? `${x.name}：${fmtSize(x.before)} → ${fmtSize(x.after)}（省 ${fmtSize(x.saved)}）`
+          : `${x.name}：${x.skipped || '未改动'}`,
+    )
+    $('#images-msg').textContent =
+      `压缩完成：${r.compressed} 张变小，共节省 ${fmtSize(r.saved)}。` + (parts.length ? ' ' + parts.join('；') : '')
+    toast(
+      r.compressed ? `压缩完成，节省 ${fmtSize(r.saved)}` : '没有图片变小（已足够小或格式跳过）',
+      r.compressed ? 'ok' : 'info',
+    )
+    await loadImages()
+  } catch (e) {
+    $('#images-msg').textContent = '压缩失败：' + e.message
+    toast('压缩失败：' + e.message, 'err')
+  } finally {
+    setBusy(false)
+    refreshOplog()
+  }
+}
+
+async function deleteImages(names) {
+  if (!names.length || state.busy) return
+  const list = names.slice(0, 12).join('\n') + (names.length > 12 ? `\n… 共 ${names.length} 张` : '')
+  const ok = await ask({
+    title: names.length > 1 ? `删除 ${names.length} 张未引用的图片` : '删除图片',
+    hint: `将删除：\n${list}\n\n它们没有被任何文档 / 配置引用。已经提交过的图片还能从 git 历史找回，没提交过的删了就没了。`,
+    confirmText: '删除',
+    withInput: false,
+    danger: true,
+  })
+  if (ok === null) return
+  try {
+    const r = await api('/api/images/delete', { method: 'POST', body: { names } })
+    toast(`已删除 ${r.deleted.length} 张图片`, 'ok')
+    await loadImages()
+    refreshOplog()
+  } catch (e) {
+    toast('删除失败：' + e.message, 'err')
+    $('#images-msg').textContent = '删除失败：' + e.message
+    await loadImages()
+  }
+}
+
+function cleanUnusedImages() {
+  const list = state.images?.images?.filter((i) => !i.used).map((i) => i.name) || []
+  if (!list.length) {
+    toast('没有未被引用的图片', 'info')
+    return
+  }
+  deleteImages(list)
+}
+
 // ---------------------------------------------------------------------------
-// 菜单
+// 菜单：JSON 编辑 + 可视化拖拽排序
 // ---------------------------------------------------------------------------
 
-function fillMenuEditors() {
+function menuJsonFromTextareas() {
+  try {
+    const navbar = JSON.parse($('#menu-navbar').value)
+    const sidebar = JSON.parse($('#menu-sidebar').value)
+    if (!Array.isArray(navbar) || !sidebar || typeof sidebar !== 'object' || Array.isArray(sidebar)) return null
+    return { navbar, sidebar }
+  } catch {
+    return null
+  }
+}
+
+function syncMenuTextareasFromState() {
   $('#menu-navbar').value = JSON.stringify(state.menu.navbar ?? [], null, 2)
   $('#menu-sidebar').value = JSON.stringify(state.menu.sidebar ?? {}, null, 2)
+}
+
+function ensureMenuPrefix() {
+  const sidebar = state.menu?.sidebar
+  const keys = sidebar && typeof sidebar === 'object' && !Array.isArray(sidebar) ? Object.keys(sidebar) : []
+  if (!keys.includes(state.menuPrefix)) state.menuPrefix = keys[0] || null
+  return keys
+}
+
+function fillMenuEditors() {
+  syncMenuTextareasFromState()
   state.menuDirty = false
   $('#menu-dirty').classList.add('hidden')
   showMenuErrors([])
+  renderVisualMenu()
 }
 
 function markMenuDirty() {
@@ -657,6 +1137,19 @@ function showMenuErrors(errors) {
   box.textContent = `发现 ${errors.length} 个问题（未保存）：\n` + errors.map((e, i) => `${i + 1}. ${e}`).join('\n')
   box.classList.remove('hidden')
   box.scrollIntoView({ block: 'nearest' })
+}
+
+function onMenuTextareaInput() {
+  markMenuDirty()
+  clearTimeout(state.menuParseTimer)
+  state.menuParseTimer = setTimeout(() => {
+    const m = menuJsonFromTextareas()
+    if (m) {
+      state.menu = m
+      renderVisualMenu()
+      renderTree()
+    }
+  }, 300)
 }
 
 async function reloadMenuFromServer() {
@@ -683,11 +1176,17 @@ function formatMenu() {
   }
   if (errors.length) {
     showMenuErrors(errors)
-  } else {
-    showMenuErrors([])
-    markMenuDirty()
-    toast('已格式化', 'ok')
+    return
   }
+  showMenuErrors([])
+  const m = menuJsonFromTextareas()
+  if (m) {
+    state.menu = m
+    renderVisualMenu()
+    renderTree()
+  }
+  markMenuDirty()
+  toast('已格式化', 'ok')
 }
 
 async function saveMenu() {
@@ -713,8 +1212,7 @@ async function saveMenu() {
     }
     state.menu = { navbar, sidebar }
     state.menuDirty = false
-    $('#menu-dirty').classList.add('hidden')
-    showMenuErrors([])
+    fillMenuEditors()
     toast('菜单已保存（docs/.vuepress/menu.js）；去「发布」页构建并推送后生效', 'ok')
     await refreshTree()
   } catch (e) {
@@ -724,8 +1222,306 @@ async function saveMenu() {
   }
 }
 
+function iconBtn(label, title, act, data = {}) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'icon-act'
+  b.textContent = label
+  b.title = title
+  b.draggable = false
+  b.dataset.act = act
+  if (data.gi != null) b.dataset.gi = String(data.gi)
+  if (data.ci != null) b.dataset.ci = String(data.ci)
+  return b
+}
+
+function renderVisualGroup(prefix, groups, g, gi) {
+  const wrap = document.createElement('div')
+  wrap.className = 'vgroup'
+  wrap.dataset.gi = String(gi)
+
+  const head = document.createElement('div')
+  head.className = 'vgroup-head'
+  head.draggable = true
+  head.dataset.gi = String(gi)
+
+  const handle = document.createElement('span')
+  handle.className = 'drag-handle'
+  handle.textContent = '⋮⋮'
+  handle.title = '拖动排序分组'
+
+  const title = document.createElement('span')
+  title.className = 'vgroup-title'
+  title.textContent = g?.text || '（无标题分组）'
+
+  const count = document.createElement('span')
+  count.className = 'vgroup-count'
+  count.textContent = String(Array.isArray(g?.children) ? g.children.length : 0)
+
+  const actions = document.createElement('span')
+  actions.className = 'vgroup-actions'
+  const up = iconBtn('↑', '上移分组', 'group-up', { gi })
+  const down = iconBtn('↓', '下移分组', 'group-down', { gi })
+  if (gi === 0) up.disabled = true
+  if (gi === groups.length - 1) down.disabled = true
+  actions.append(up, down)
+
+  head.append(handle, title, count, actions)
+  wrap.appendChild(head)
+
+  const kids = document.createElement('div')
+  kids.className = 'vchildren'
+  kids.dataset.gi = String(gi)
+  const children = Array.isArray(g?.children) ? g.children : []
+  children.forEach((c, ci) => {
+    if (c && Array.isArray(c.children)) {
+      const nested = document.createElement('div')
+      nested.className = 'vnested'
+      nested.textContent = `子分组：${c.text || '（无标题）'}（嵌套结构请在右侧 JSON 中编辑）`
+      kids.appendChild(nested)
+      return
+    }
+    const item = document.createElement('div')
+    item.className = 'vitem'
+    item.draggable = true
+    item.dataset.gi = String(gi)
+    item.dataset.ci = String(ci)
+
+    const ih = document.createElement('span')
+    ih.className = 'drag-handle'
+    ih.textContent = '⋮⋮'
+    ih.title = '拖动排序，或拖到同一分区的其它分组'
+
+    const txt = document.createElement('span')
+    txt.className = 'vitem-text'
+    txt.textContent = c?.text || '（无标题）'
+
+    const lnk = document.createElement('span')
+    lnk.className = 'vitem-link'
+    lnk.textContent = c?.link || '（无 link）'
+    lnk.title = c?.link || ''
+
+    const acts = document.createElement('span')
+    acts.className = 'vitem-actions'
+    const iup = iconBtn('↑', '上移', 'item-up', { gi, ci })
+    const idown = iconBtn('↓', '下移', 'item-down', { gi, ci })
+    const idel = iconBtn('×', '从菜单移除（未保存）', 'item-del', { gi, ci })
+    if (ci === 0) iup.disabled = true
+    if (ci === children.length - 1) idown.disabled = true
+    acts.append(iup, idown, idel)
+
+    item.append(ih, txt, lnk, acts)
+    kids.appendChild(item)
+  })
+  if (!children.length) {
+    const empty = document.createElement('div')
+    empty.className = 'vchildren-empty'
+    empty.textContent = '空分组：可以把文档拖到这里'
+    kids.appendChild(empty)
+  }
+  wrap.appendChild(kids)
+  return wrap
+}
+
+function renderVisualMenu() {
+  const tabsBox = $('#menu-prefix-tabs')
+  const body = $('#menu-visual')
+  tabsBox.textContent = ''
+  body.textContent = ''
+  const keys = ensureMenuPrefix()
+  if (!keys.length) {
+    const empty = document.createElement('div')
+    empty.className = 'empty'
+    empty.textContent = 'sidebar 是空的（可以在右侧 JSON 里添加分区）'
+    body.appendChild(empty)
+    return
+  }
+  for (const key of keys) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'prefix-tab' + (key === state.menuPrefix ? ' active' : '')
+    b.textContent = key
+    const groups = state.menu.sidebar[key]
+    b.title = key + '（' + (Array.isArray(groups) ? groups.length : 0) + ' 组）'
+    b.addEventListener('click', () => {
+      state.menuPrefix = key
+      renderVisualMenu()
+    })
+    tabsBox.appendChild(b)
+  }
+  const prefix = state.menuPrefix
+  const groups = state.menu.sidebar[prefix]
+  if (!Array.isArray(groups)) {
+    const e = document.createElement('div')
+    e.className = 'empty'
+    e.textContent = `sidebar["${prefix}"] 不是数组，请在右侧 JSON 里修正`
+    body.appendChild(e)
+    return
+  }
+  groups.forEach((g, gi) => body.appendChild(renderVisualGroup(prefix, groups, g, gi)))
+  if (!groups.length) {
+    const e = document.createElement('div')
+    e.className = 'empty'
+    e.textContent = '这个分区还没有分组'
+    body.appendChild(e)
+  }
+}
+
+function onVisualClick(e) {
+  const btn = e.target.closest('button[data-act]')
+  if (!btn || btn.disabled) return
+  const act = btn.dataset.act
+  const gi = Number(btn.dataset.gi)
+  const ci = btn.dataset.ci === undefined ? null : Number(btn.dataset.ci)
+  const groups = state.menu?.sidebar?.[state.menuPrefix]
+  if (!Array.isArray(groups)) return
+  let changed = false
+  if (act === 'group-up' && gi > 0) {
+    ;[groups[gi - 1], groups[gi]] = [groups[gi], groups[gi - 1]]
+    changed = true
+  } else if (act === 'group-down' && gi < groups.length - 1) {
+    ;[groups[gi + 1], groups[gi]] = [groups[gi], groups[gi + 1]]
+    changed = true
+  } else if (act === 'item-up' && ci > 0) {
+    const ch = groups[gi].children
+    ;[ch[ci - 1], ch[ci]] = [ch[ci], ch[ci - 1]]
+    changed = true
+  } else if (act === 'item-down' && ci < groups[gi].children.length - 1) {
+    const ch = groups[gi].children
+    ;[ch[ci + 1], ch[ci]] = [ch[ci], ch[ci + 1]]
+    changed = true
+  } else if (act === 'item-del') {
+    const ch = groups[gi].children
+    ch.splice(ci, 1)
+    changed = true
+  }
+  if (changed) {
+    syncMenuTextareasFromState()
+    markMenuDirty()
+    renderVisualMenu()
+    renderTree()
+  }
+}
+
+function clearDropIndicators() {
+  $$('#menu-visual .drop-before, #menu-visual .drop-after, #menu-visual .drop-into').forEach((el) =>
+    el.classList.remove('drop-before', 'drop-after', 'drop-into'),
+  )
+  state.dropTarget = null
+}
+
+function cleanupDrag() {
+  if (state.dragEl) state.dragEl.classList.remove('dragging')
+  state.dragEl = null
+  state.drag = null
+  clearDropIndicators()
+}
+
+function onVisualDragStart(e) {
+  const item = e.target.closest('.vitem')
+  const head = e.target.closest('.vgroup-head')
+  const el = item || head
+  if (!el) return
+  if (!menuJsonFromTextareas()) {
+    e.preventDefault()
+    toast('navbar / sidebar 的 JSON 语法有误，先修正再拖拽', 'err')
+    return
+  }
+  if (item) state.drag = { type: 'item', gi: Number(item.dataset.gi), ci: Number(item.dataset.ci) }
+  else state.drag = { type: 'group', gi: Number(head.dataset.gi) }
+  state.dragEl = el
+  el.classList.add('dragging')
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    try { e.dataTransfer.setData('text/plain', 'menu-drag') } catch { /* ignore */ }
+  }
+}
+
+function onVisualDragOver(e) {
+  if (!state.drag) return
+  const itemEl = e.target.closest('.vitem')
+  const groupEl = e.target.closest('.vgroup')
+  clearDropIndicators()
+  if (!groupEl) return
+  const gi = Number(groupEl.dataset.gi)
+  if (state.drag.type === 'item') {
+    e.preventDefault()
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+    if (itemEl) {
+      const rect = itemEl.getBoundingClientRect()
+      const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+      state.dropTarget = { gi: Number(itemEl.dataset.gi), ci: Number(itemEl.dataset.ci), pos }
+      itemEl.classList.add(pos === 'before' ? 'drop-before' : 'drop-after')
+    } else {
+      state.dropTarget = { gi, ci: null, pos: 'into' }
+      groupEl.classList.add('drop-into')
+    }
+  } else if (state.drag.type === 'group') {
+    if (gi === state.drag.gi) return
+    e.preventDefault()
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+    const rect = groupEl.getBoundingClientRect()
+    const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+    state.dropTarget = { gi, pos }
+    groupEl.classList.add(pos === 'before' ? 'drop-before' : 'drop-after')
+  }
+}
+
+function onVisualDrop(e) {
+  const drag = state.drag
+  const target = state.dropTarget
+  if (!drag || !target) {
+    cleanupDrag()
+    return
+  }
+  e.preventDefault()
+  const groups = state.menu?.sidebar?.[state.menuPrefix]
+  if (!Array.isArray(groups)) {
+    cleanupDrag()
+    return
+  }
+  let changed = false
+  if (drag.type === 'group') {
+    if (target.gi !== drag.gi && groups[drag.gi] && groups[target.gi]) {
+      const [moved] = groups.splice(drag.gi, 1)
+      let tGi = target.gi
+      if (drag.gi < tGi) tGi -= 1
+      groups.splice(tGi + (target.pos === 'after' ? 1 : 0), 0, moved)
+      changed = true
+    }
+  } else {
+    const src = groups[drag.gi]
+    if (src && Array.isArray(src.children) && drag.ci >= 0 && drag.ci < src.children.length) {
+      const dest = groups[target.gi]
+      const moved = src.children.splice(drag.ci, 1)[0]
+      if (!dest) {
+        src.children.splice(drag.ci, 0, moved)
+      } else {
+        if (!Array.isArray(dest.children)) dest.children = []
+        let at
+        if (target.ci == null) at = dest.children.length
+        else {
+          at = target.ci
+          if (drag.gi === target.gi && drag.ci < target.ci) at -= 1
+          if (target.pos === 'after') at += 1
+        }
+        dest.children.splice(Math.max(0, Math.min(at, dest.children.length)), 0, moved)
+        changed = true
+      }
+    }
+  }
+  cleanupDrag()
+  if (changed) {
+    syncMenuTextareasFromState()
+    markMenuDirty()
+    renderVisualMenu()
+    renderTree()
+    toast('顺序已调整（点「保存菜单」后生效）', 'info')
+  }
+}
+
 // ---------------------------------------------------------------------------
-// 发布
+// 发布：git 状态 / 检查 / 构建 / 推送 / Actions 部署状态
 // ---------------------------------------------------------------------------
 
 function setBusy(busy, label = '') {
@@ -733,8 +1529,15 @@ function setBusy(busy, label = '') {
   $$('[data-busy]').forEach((el) => {
     el.disabled = busy
   })
-  const s = $('#pub-status')
-  if (s) s.textContent = label
+  if (busy) {
+    const s = $('#pub-status')
+    if (s) s.textContent = label
+  } else {
+    const s = $('#pub-status')
+    if (s) s.textContent = ''
+    // 图片页的「删除未引用」在状态刷新后按未引用数量启用/禁用
+    if (state.images) $('#btn-images-clean').disabled = !state.images.unusedCount
+  }
 }
 
 function appendLog(text) {
@@ -775,10 +1578,6 @@ function renderGit(g) {
   $('#git-aheadbehind').textContent = g.ahead == null
     ? '（没有设置上游分支）'
     : `领先 ${g.ahead} 个提交，落后 ${g.behind} 个提交`
-
-  const remote = String(g.remote || '').replace(/\.git$/, '')
-  const m = remote.match(/github\.com[:/]([^/]+)\/([^/]+)$/)
-  if (m) $('#open-actions').href = `https://github.com/${m[1]}/${m[2]}/actions`
 
   const box = $('#git-changes')
   box.textContent = ''
@@ -856,6 +1655,134 @@ async function refreshOplog() {
   }
 }
 
+function deployLabel(run) {
+  if (!run) return { cls: 'pending', text: '等待中' }
+  if (run.status !== 'completed') {
+    if (run.status === 'queued' || run.status === 'waiting' || run.status === 'pending' || run.status === 'requested') {
+      return { cls: 'pending', text: '排队中' }
+    }
+    return { cls: 'pending', text: '部署中' }
+  }
+  switch (run.conclusion) {
+    case 'success': return { cls: 'ok', text: '成功' }
+    case 'failure':
+    case 'startup_failure': return { cls: 'fail', text: '失败' }
+    case 'cancelled': return { cls: 'idle', text: '已取消' }
+    case 'skipped': return { cls: 'idle', text: '已跳过' }
+    case 'timed_out': return { cls: 'fail', text: '超时' }
+    case 'action_required': return { cls: 'fail', text: '需要处理' }
+    default: return { cls: 'idle', text: String(run.conclusion || '未知') }
+  }
+}
+
+function renderDeploy(data) {
+  const badge = $('#deploy-badge')
+  const text = $('#deploy-text')
+  const meta = $('#deploy-meta')
+  const run = data?.run || null
+  if (!data) {
+    badge.className = 'deploy-badge idle'
+    badge.textContent = '—'
+    text.textContent = '尚未查询'
+    meta.textContent = ''
+    return
+  }
+  const label = deployLabel(run)
+  badge.className = 'deploy-badge ' + label.cls
+  badge.textContent = label.text
+  if (!run) {
+    text.textContent = data.sha
+      ? `Actions 还没有为 ${String(data.sha).slice(0, 7)} 创建运行（刚推送时通常几秒后出现）`
+      : '没有运行记录'
+    meta.textContent = ''
+    return
+  }
+  const secs = run.createdAt
+    ? Math.max(0, Math.round((new Date(run.updatedAt || run.createdAt).getTime() - new Date(run.createdAt).getTime()) / 1000))
+    : 0
+  text.textContent = run.status === 'completed'
+    ? `Actions #${run.number} · ${run.name || 'workflow'} · 用时约 ${secs} 秒`
+    : `Actions #${run.number} · ${run.name || 'workflow'} · 进行中…`
+  meta.textContent = ''
+  const a = document.createElement('a')
+  a.href = run.url
+  a.target = '_blank'
+  a.rel = 'noopener'
+  a.textContent = '查看这次运行的日志 ↗'
+  const span = document.createElement('span')
+  span.textContent = ` · ${String(data.sha || run.headSha || '').slice(0, 7)} · ${run.event || ''}`
+  meta.append(a, span)
+}
+
+function stopDeployPoll() {
+  clearTimeout(state.deploy.timer)
+  state.deploy.timer = 0
+}
+
+function scheduleDeployPoll(sha, generation) {
+  if (generation !== state.deploy.generation) return
+  if (!state.deploy.active) return
+  if (Date.now() - state.deploy.startedAt > DEPLOY_TIMEOUT_MS) {
+    state.deploy.active = false
+    $('#deploy-text').textContent = '等待部署结果超时（10 分钟），请点「刷新」或去 Actions 页查看'
+    return
+  }
+  if (!$('#pane-publish').classList.contains('active')) return // 不在发布页：暂停，回来自动重查
+  stopDeployPoll()
+  state.deploy.timer = setTimeout(() => {
+    if (generation !== state.deploy.generation || !state.deploy.active) return
+    pollDeploy(sha, generation)
+  }, DEPLOY_POLL_MS)
+}
+
+async function pollDeploy(sha, generation) {
+  if (generation !== state.deploy.generation) return
+  let data = null
+  let error = null
+  try {
+    data = await api('/api/actions' + (sha ? '?sha=' + encodeURIComponent(sha) : ''))
+  } catch (e) {
+    error = e
+  }
+  if (generation !== state.deploy.generation) return
+  if (error) {
+    const badge = $('#deploy-badge')
+    badge.className = 'deploy-badge idle'
+    badge.textContent = '—'
+    $('#deploy-text').textContent = '获取 Actions 状态失败：' + error.message
+    $('#deploy-meta').textContent = ''
+    scheduleDeployPoll(sha, generation)
+    return
+  }
+  const run = data.run || null
+  renderDeploy(data)
+  state.deploy.last = data
+  if (!run || run.status !== 'completed') {
+    state.deploy.sawPending = true
+    scheduleDeployPoll(sha, generation)
+    return
+  }
+  const wasPending = state.deploy.sawPending
+  state.deploy.active = false
+  stopDeployPoll()
+  if (wasPending) {
+    if (run.conclusion === 'success') toast('GitHub Actions 部署成功，线上已更新 🎉', 'ok')
+    else if (run.conclusion === 'failure' || run.conclusion === 'startup_failure') {
+      toast('GitHub Actions 部署失败，点「查看这次运行的日志」排查', 'err')
+    }
+  }
+}
+
+function refreshDeploy({ track = true, sha } = {}) {
+  stopDeployPoll()
+  const generation = ++state.deploy.generation
+  const targetSha = sha !== undefined ? (sha || null) : (state.deploy.sha || null)
+  state.deploy.active = track
+  state.deploy.sawPending = false
+  state.deploy.startedAt = Date.now()
+  pollDeploy(targetSha, generation)
+}
+
 async function runCheck() {
   if (state.busy) return
   try {
@@ -926,7 +1853,7 @@ async function runPublish() {
     title: '提交并推送',
     hint:
       `将执行：${doBuild ? '构建校验 → ' : ''}git add -A → git commit → git push（main）\n\n` +
-      `提交信息：${message}\n\n推送后 GitHub Actions 会自动构建并部署，约 80 秒后线上生效。`,
+      `提交信息：${message}\n\n推送后 GitHub Actions 会自动构建并部署，约 80 秒后线上生效；这个页面会自动刷新部署状态。`,
     confirmText: '发布',
     withInput: false,
   })
@@ -941,10 +1868,16 @@ async function runPublish() {
     if (r.ok) {
       appendLog(
         `\n✔ 已推送${r.committed ? '（含新 commit）' : '（没有新改动，仅 push）'}。\n` +
-          'GitHub Actions 正在部署，约 80 秒后生效；可在 Actions 页或线上站点确认。',
+          'GitHub Actions 正在部署，约 80 秒后生效；下方「部署状态」会自动刷新。',
       )
-      toast('已推送，约 1 分钟后线上生效', 'ok')
+      toast('已推送，正在等待 Actions 部署…', 'ok')
       $('#commit-msg').value = defaultCommitMessage()
+      if (r.sha) {
+        state.deploy.sha = r.sha
+        refreshDeploy({ sha: r.sha, track: true })
+      } else {
+        refreshDeploy({ track: true })
+      }
     } else {
       appendLog(`\n✘ 发布失败，阶段：${r.stage}`)
       toast(`发布失败（阶段 ${r.stage}），查看日志`, 'err')
@@ -971,7 +1904,9 @@ function switchTab(name) {
     if (!msg.value.trim()) msg.value = defaultCommitMessage()
     refreshGit()
     refreshOplog()
+    refreshDeploy({ track: true })
   }
+  if (name === 'images') loadImages()
   if (name === 'docs') markActive()
 }
 
@@ -994,6 +1929,13 @@ function bind() {
   $('#btn-new').addEventListener('click', () => newFile())
   $('#btn-rename').addEventListener('click', () => renameFile())
   $('#btn-delete').addEventListener('click', () => deleteFile())
+  $('#btn-add-menu').addEventListener('click', () => {
+    if (!state.current) {
+      toast('先打开一个文档', 'info')
+      return
+    }
+    startAddToMenu(state.current)
+  })
   $('#image-input').addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0]
     e.target.value = ''
@@ -1015,6 +1957,20 @@ function bind() {
 
   preview.addEventListener('click', onPreviewClick)
 
+  // 预览方式 & 刷新
+  $$('#preview-mode .seg-btn').forEach((btn) =>
+    btn.addEventListener('click', () => setPreviewMode(btn.dataset.mode)),
+  )
+  $('#btn-preview-refresh').addEventListener('click', () => refreshPreview())
+  $('#real-start-btn').addEventListener('click', () => {
+    previewState.dev = null
+    ensureRealPreview()
+  })
+
+  // 菜单 JSON
+  for (const sel of ['#menu-navbar', '#menu-sidebar']) {
+    $(sel).addEventListener('input', onMenuTextareaInput)
+  }
   $('#btn-menu-reload').addEventListener('click', async () => {
     if (state.menuDirty) {
       const ok = await ask({
@@ -1030,8 +1986,42 @@ function bind() {
   })
   $('#btn-menu-format').addEventListener('click', formatMenu)
   $('#btn-menu-save').addEventListener('click', saveMenu)
-  for (const sel of ['#menu-navbar', '#menu-sidebar']) $(sel).addEventListener('input', markMenuDirty)
 
+  // 菜单可视化：点击按钮 + 拖拽
+  const visual = $('#menu-visual')
+  visual.addEventListener('click', onVisualClick)
+  visual.addEventListener('dragstart', onVisualDragStart)
+  visual.addEventListener('dragover', onVisualDragOver)
+  visual.addEventListener('drop', onVisualDrop)
+  visual.addEventListener('dragend', cleanupDrag)
+  visual.addEventListener('dragleave', (e) => {
+    if (!visual.contains(e.relatedTarget)) clearDropIndicators()
+  })
+
+  // 加入菜单对话框
+  $('#add-menu-prefix').addEventListener('change', () => {
+    refreshAddMenuGroupOptions({ chooseDefault: true })
+    $('#add-menu-group-input').value = ''
+  })
+  $('#add-menu-group').addEventListener('change', syncAddMenuFields)
+  $('#add-menu-ok').addEventListener('click', () => confirmAddToMenu())
+  $('#add-menu-cancel').addEventListener('click', closeAddMenuDialog)
+  $('#add-menu-modal').addEventListener('click', (e) => {
+    if (e.target === $('#add-menu-modal')) closeAddMenuDialog()
+  })
+  $('#add-menu-modal').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      e.preventDefault()
+      confirmAddToMenu()
+    }
+  })
+
+  // 图片
+  $('#btn-images-refresh').addEventListener('click', () => loadImages())
+  $('#btn-images-clean').addEventListener('click', cleanUnusedImages)
+  $('#btn-images-compress').addEventListener('click', () => compressImages())
+
+  // 发布
   $('#btn-check').addEventListener('click', runCheck)
   $('#btn-build').addEventListener('click', runBuild)
   $('#btn-publish').addEventListener('click', runPublish)
@@ -1040,10 +2030,15 @@ function bind() {
   $('#btn-log-clear').addEventListener('click', () => {
     $('#pub-log').textContent = ''
   })
+  $('#btn-deploy-refresh').addEventListener('click', () => refreshDeploy({ track: true }))
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#add-menu-modal').dataset.open === '1') {
+      closeAddMenuDialog()
+      return
+    }
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
-    if (modal.dataset.open === '1') return
+    if (modal.dataset.open === '1' || $('#add-menu-modal').dataset.open === '1') return
     if (!$('#pane-docs').classList.contains('active')) return
     e.preventDefault()
     save()
