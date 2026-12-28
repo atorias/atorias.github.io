@@ -91,7 +91,7 @@ bash sysinfo.sh | sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<IP>/g' > info-redacted.
 
 内网地址、路由信息同样会暴露网络结构，外发前请按需删除。
 
-## 代码评审：修过的 4 个问题
+## 代码评审：修过的 5 个问题
 
 | # | 原写法 | 问题 | 现在 |
 | --- | --- | --- | --- |
@@ -99,6 +99,7 @@ bash sysinfo.sh | sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<IP>/g' > info-redacted.
 | 2 | `VIRT=$(systemd-detect-virt 2>/dev/null \|\| echo "none")` | 无虚拟化时该命令**已经输出 `none` 且返回 1**，`\|\|` 会再输出一个 `none` → 显示两行 | 去掉 `\|\|`，取第一行，空才补 `none` |
 | 3 | `ip route show default \| sed … \|\| echo "(无默认路由)"` | 管道退出码是 sed 的（恒为 0），`\|\|` 永不触发 → 没有默认路由时静默无输出 | 先存到变量，再判断是否为空 |
 | 4 | `gsub(/ /,"",$2)` | 只删空格不删 tab，值尾可能带空白 | 统一 `gsub(/^[ \t]+\|[ \t]+$/, "", v)` trim |
+| 5 | `printf "%-22s"` 补键名 | `printf` 按**字节**补宽度，中文键一个字 3 字节，补出来冒号对不齐（"发行版名称 :" 比 "ID_LIKE(家族) :" 短一截） | 新增 `display_width()`：ASCII 记 1 列、多字节按 2 列算（C locale 下 `ascii + (bytes-ascii)*2/3`），按显示宽度补到 22 列 |
 
 顺带把 CPU 小节 6 处重复的 `lscpu | awk …` 合并成一个 `lscpu_field` helper，行为不变、更好改。
 
@@ -107,7 +108,6 @@ bash sysinfo.sh | sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<IP>/g' > info-redacted.
 | 限制 | 说明 |
 | --- | --- |
 | `df -hT` 过滤了 `overlay` | 容器里根文件系统就是 overlay，会被过滤掉 → 容器内请直接 `df -h` 看 |
-| `kv` 按字节补齐宽度 | 中文键（每个字 3 字节）显示出来列不齐，纯观感问题，不影响数据 |
 | 没有 `set -e` | 有意的：best-effort 采集，单条命令失败不影响整体 |
 | 没有 `lscpu` 时 | 回退到 `/proc/cpuinfo`，只输出型号和逻辑核数 |
 | 内存统一 GiB | 961Mi 会显示成 `0.94 GiB` |

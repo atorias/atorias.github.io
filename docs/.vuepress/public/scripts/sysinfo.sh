@@ -30,7 +30,26 @@ section() {
   printf "%s %s%s\n" "$C_TITLE" "$1" "$C_RESET"
   printf "%s==============================================================%s\n" "$C_TITLE" "$C_RESET"
 }
-kv() { printf "  %s%-22s%s : %s\n" "$C_KEY" "$1" "$C_RESET" "$2"; }
+# 计算字符串在终端里的显示宽度：ASCII 1 列，中文等多字节字符按 2 列算。
+# 脚本开头设置了 LC_ALL=C，awk 的 length/substr 按字节处理：
+# UTF-8 的中文/全角符号是 3 字节 -> 2 列，所以 宽 = ascii + (字节 - ascii)*2/3
+display_width() {
+  printf '%s' "$1" | awk '{
+    n = length($0); a = 0
+    for (i = 1; i <= n; i++) { c = substr($0, i, 1); if (c ~ /[ -~]/) a++ }
+    printf "%d", a + (n - a) * 2 / 3
+  }'
+}
+
+# 按显示宽度补齐到 22 列。原来用 printf %-22s 是按字节补的，
+# 中文键（每个汉字 3 字节）会补得不够，导致冒号对不齐。
+kv() {
+  local key="$1" val="$2" w pad
+  w=$(display_width "$key")
+  pad=$(( 22 - w ))
+  [ "$pad" -lt 1 ] && pad=1
+  printf "  %s%s%s%*s : %s\n" "$C_KEY" "$key" "$C_RESET" "$pad" "" "$val"
+}
 
 human_kb() {
   local kb="${1:-0}"
