@@ -68,7 +68,7 @@ bash docs/.vuepress/public/scripts/sysinfo.sh
 | 3. CPU | 型号、厂商、架构、逻辑 CPU 数、插槽数、每插槽核心数 |
 | 4. 内存 | 物理内存总量 / 可用，Swap 总量 / 空闲（GiB） |
 | 5. 磁盘 | `df -hT`，过滤掉 tmpfs / devtmpfs / squashfs / overlay |
-| 6. 网络 | 所有 IPv4、网卡与地址、默认路由 |
+| 6. 网络 | 所有 IPv4、**公网出口 IPv4**（多个源自动回退）、网卡与地址、默认路由 |
 | 7. 运行状态 | 运行时长、已登录用户数 |
 | 8. Nginx 编译依赖 | gcc / make / openssl 版本；rpm 系（pcre-devel、pcre2-devel、zlib-devel、openssl-devel…）或 dpkg 系（build-essential、libpcre3-dev、libpcre2-dev、zlib1g-dev、libssl-dev）开发包是否已装 |
 
@@ -78,11 +78,12 @@ bash docs/.vuepress/public/scripts/sysinfo.sh
 - **不需要 root**：全程读 `/proc`、`/etc`、`command -v`。
 - `set -u` 但不 `set -e`：某条命令失败也要继续把剩下的采完，缺什么显示 `N/A` / `未安装`，不会半途退出。
 - `LC_ALL=C`：固定英文输出，方便不同机器之间对比。
+- **公网 IP 会发起网络请求**：依次尝试 `myip.ipip.net/s`、`api.ipify.org`、`icanhazip.com`、`ifconfig.me/ip`，每个最多 3 秒，任一成功即停；没有 curl 或全部超时就显示「获取失败（无外网/超时）」，不影响其它采集。
 - 兼容 Ubuntu / Debian / CentOS / RHEL / 银河麒麟 / 中标麒麟 / openEuler / UOS / SUSE；包名和命令缺失时会自动降级。
 
 ## ⚠️ 输出里带敏感信息
 
-采集结果包含**主机名、全部 IPv4 地址、默认路由、登录用户名**。贴到 issue / 群里之前先打码：
+采集结果包含**主机名、全部 IPv4（含公网出口 IP）、默认路由、登录用户名**。贴到 issue / 群里之前先打码：
 
 ```bash
 # 把 IPv4 换成 <IP>（主机名、用户名请自己确认是否保留）

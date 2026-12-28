@@ -56,6 +56,20 @@ human_kb() {
   awk -v kb="$kb" 'BEGIN{printf "%.2f GiB", kb/1024/1024}'
 }
 
+# 公网出口 IPv4：按顺序试多个源，任一成功就返回；都失败返回空。
+# 只认纯 IPv4 文本（各家接口返回的格式不一，有的会带提示文字）。
+get_public_ip() {
+  local url ip
+  for url in https://myip.ipip.net/s https://api.ipify.org https://icanhazip.com https://ifconfig.me/ip; do
+    ip=$(curl -fsS --max-time 3 "$url" 2>/dev/null | tr -d ' \r\n')
+    if printf '%s' "$ip" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+      printf '%s' "$ip"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # 取 lscpu 某一行冒号后的值（对行首缩进、行尾空白都容错）
 # pat 会被锚定到行首（忽略前导空白），括号请写成 [(] [)] 避免 awk 转义告警
 lscpu_field() {
@@ -192,6 +206,14 @@ fi
 # ==============================================================
 section "6. 网络"
 kv "所有 IPv4(hostname -I)" "$(hostname -I 2>/dev/null || echo N/A)"
+
+# 公网出口 IP：需要外网访问；没有 curl / 全部源超时只影响这一行，不影响其它采集
+if command -v curl >/dev/null 2>&1; then
+  PUBLIC_IP=$(get_public_ip) || PUBLIC_IP=""
+  kv "公网出口 IPv4" "${PUBLIC_IP:-获取失败（无外网/超时）}"
+else
+  kv "公网出口 IPv4" "获取失败（未安装 curl）"
+fi
 
 if command -v ip >/dev/null 2>&1; then
   echo "  --- 网卡与地址 ---"

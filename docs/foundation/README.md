@@ -6,7 +6,7 @@
 
 <a class="card" href="/foundation/linux.html">
   <h3>Linux 系统</h3>
-  <p>目录结构（FHS 分组速查）、系统信息、时间同步、文件与进程排查、压缩、磁盘清理</p>
+  <p>目录结构（FHS 分组速查）、时间同步、文件与进程排查、压缩、磁盘清理</p>
 </a>
 
 <a class="card" href="/foundation/package-management.html">

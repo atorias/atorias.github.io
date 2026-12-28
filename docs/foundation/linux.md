@@ -1,6 +1,6 @@
 # Linux
 
-Linux 的目录结构、系统信息与日常操作速查。软件包管理（apt / yum / dnf）单独成篇：[软件包管理](/foundation/package-management.html)。
+Linux 的目录结构、常用命令与日常操作速查。软件包管理（apt / yum / dnf）单独成篇：[软件包管理](/foundation/package-management.html)。
 
 ## 目录结构（FHS）
 
@@ -149,32 +149,6 @@ Linux 的文件系统是一棵以 `/` 为根的树，FHS（Filesystem Hierarchy 
 | `/mnt` | 临时挂载点；建议在里面建子目录再挂 |
 | `/tmp` | 临时文件，所有用户可写；很多系统启动时清空 |
 | `/lost+found` | 非正常关机后 fsck 恢复出的文件碎片 |
-
-## 系统信息与公网 IP
-
-```bash
-# 发行版与版本号
-cat /etc/os-release
-
-# 内核版本
-uname -r
-cat /proc/version
-
-# 主机名、全部 IPv4 地址
-hostname
-hostname -I
-
-# 当前时间 / 时区
-date
-timedatectl
-
-# 公网出口 IP（几个源，任选其一）
-curl -s ifconfig.me
-curl -s icanhazip.com
-curl -s ip.me
-```
-
-> 要一次性采集发行版、CPU、内存、磁盘、网络、Nginx 依赖等全部信息，用 [sysinfo.sh](/ops/linux/sysinfo.html)。
 
 ## 软件包管理（apt / yum / dnf）
 
