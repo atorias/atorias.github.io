@@ -118,9 +118,16 @@
         <div id="menu-errors" class="menu-errors hidden"></div>
         <div class="menu-layout">
           <div class="menu-visual">
-            <div class="field-head"><span>可视化排序</span><code>拖动 ⋮⋮ 或点 ↑ ↓；条目可拖到同一分区的其它分组</code></div>
-            <div id="menu-prefix-tabs" class="prefix-tabs"></div>
-            <div id="menu-visual" class="menu-visual-body"></div>
+            <div class="field-head"><span>可视化排序</span><code>拖动 ⋮⋮ 或点 ↑ ↓；改动会同步到右侧 JSON</code></div>
+            <div class="mn-section">
+              <div class="mn-section-head">navbar <span class="muted">顶部导航</span><span id="menu-nav-count" class="mn-count"></span></div>
+              <div id="menu-navbar-visual" class="navbar-body" aria-label="顶部导航排序"></div>
+            </div>
+            <div class="mn-section">
+              <div class="mn-section-head">sidebar <span class="muted">侧边栏</span></div>
+              <div id="menu-prefix-tabs" class="prefix-tabs"></div>
+              <div id="menu-visual" class="menu-visual-body"></div>
+            </div>
           </div>
           <div class="menu-json">
             <div class="menu-col">

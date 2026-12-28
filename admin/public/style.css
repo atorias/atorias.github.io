@@ -536,3 +536,17 @@ p.muted { margin: 6px 0; line-height: 1.6; }
 }
 .editor-status .ed-dot { color: #c9ccd1; }
 .editor-status .ed-mode { color: #9aa0a6; }
+
+/* ==========================================================================
+   菜单：navbar（顶部导航）可视化排序
+   ========================================================================== */
+.mn-section + .mn-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.mn-section-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; font-size: 12.5px; font-weight: 700; color: var(--text); }
+.mn-section-head .muted { font-weight: 400; font-size: 11.5px; }
+.mn-section-head .mn-count { font-size: 11px; font-weight: 400; color: var(--muted); background: #eef1f4; border-radius: 999px; padding: 0 6px; }
+.navbar-body { min-height: 36px; padding: 2px; }
+.navbar-body .vitem { padding: 4px 6px; }
+.menu-visual-body { max-height: calc(100vh - 430px); min-height: 260px; }
+@media (max-width: 1100px) {
+  .menu-visual-body { max-height: 360px; }
+}

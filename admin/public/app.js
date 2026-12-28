@@ -1351,6 +1351,7 @@ function iconBtn(label, title, act, data = {}) {
   b.dataset.act = act
   if (data.gi != null) b.dataset.gi = String(data.gi)
   if (data.ci != null) b.dataset.ci = String(data.ci)
+  if (data.ni != null) b.dataset.ni = String(data.ni)
   return b
 }
 
@@ -1442,7 +1443,64 @@ function renderVisualGroup(prefix, groups, g, gi) {
   return wrap
 }
 
+/** navbar（顶部导航）的可视化列表：拖动 / ↑↓ / × */
+function renderNavbarVisual() {
+  const box = $('#menu-navbar-visual')
+  if (!box) return
+  box.textContent = ''
+  const arr = state.menu?.navbar
+  const count = $('#menu-nav-count')
+  if (!Array.isArray(arr)) {
+    if (count) count.textContent = ''
+    const e = document.createElement('div')
+    e.className = 'empty'
+    e.textContent = 'navbar 不是数组，请在右侧 JSON 里修正'
+    box.appendChild(e)
+    return
+  }
+  if (count) count.textContent = String(arr.length)
+  arr.forEach((it, ni) => {
+    const item = document.createElement('div')
+    item.className = 'vitem nitem'
+    item.draggable = true
+    item.dataset.ni = String(ni)
+
+    const handle = document.createElement('span')
+    handle.className = 'drag-handle'
+    handle.textContent = '⋮⋮'
+    handle.title = '拖动调整顶部导航顺序'
+
+    const txt = document.createElement('span')
+    txt.className = 'vitem-text'
+    txt.textContent = (it && it.text) || '（无标题）'
+
+    const lnk = document.createElement('span')
+    lnk.className = 'vitem-link'
+    lnk.textContent = (it && it.link) || '（无 link）'
+    lnk.title = it && it.link ? it.link + (it.activeMatch ? '　activeMatch: ' + it.activeMatch : '') : ''
+
+    const acts = document.createElement('span')
+    acts.className = 'vitem-actions'
+    const up = iconBtn('↑', '上移', 'nav-up', { ni })
+    const down = iconBtn('↓', '下移', 'nav-down', { ni })
+    const del = iconBtn('×', '从顶部导航移除（未保存）', 'nav-del', { ni })
+    if (ni === 0) up.disabled = true
+    if (ni === arr.length - 1) down.disabled = true
+    acts.append(up, down, del)
+
+    item.append(handle, txt, lnk, acts)
+    box.appendChild(item)
+  })
+  if (!arr.length) {
+    const e = document.createElement('div')
+    e.className = 'empty'
+    e.textContent = 'navbar 是空的（可以在右侧 JSON 里添加）'
+    box.appendChild(e)
+  }
+}
+
 function renderVisualMenu() {
+  renderNavbarVisual()
   const tabsBox = $('#menu-prefix-tabs')
   const body = $('#menu-visual')
   tabsBox.textContent = ''
@@ -1490,6 +1548,29 @@ function onVisualClick(e) {
   const btn = e.target.closest('button[data-act]')
   if (!btn || btn.disabled) return
   const act = btn.dataset.act
+  if (act === 'nav-up' || act === 'nav-down' || act === 'nav-del') {
+    const arr = state.menu?.navbar
+    if (!Array.isArray(arr)) return
+    const ni = Number(btn.dataset.ni)
+    let changed = false
+    if (act === 'nav-up' && ni > 0) {
+      ;[arr[ni - 1], arr[ni]] = [arr[ni], arr[ni - 1]]
+      changed = true
+    } else if (act === 'nav-down' && ni < arr.length - 1) {
+      ;[arr[ni + 1], arr[ni]] = [arr[ni], arr[ni + 1]]
+      changed = true
+    } else if (act === 'nav-del') {
+      arr.splice(ni, 1)
+      changed = true
+    }
+    if (changed) {
+      syncMenuTextareasFromState()
+      markMenuDirty()
+      renderVisualMenu()
+      renderTree()
+    }
+    return
+  }
   const gi = Number(btn.dataset.gi)
   const ci = btn.dataset.ci === undefined ? null : Number(btn.dataset.ci)
   const groups = state.menu?.sidebar?.[state.menuPrefix]
@@ -1523,10 +1604,71 @@ function onVisualClick(e) {
 }
 
 function clearDropIndicators() {
-  $$('#menu-visual .drop-before, #menu-visual .drop-after, #menu-visual .drop-into').forEach((el) =>
+  $$('.menu-visual .drop-before, .menu-visual .drop-after, .menu-visual .drop-into').forEach((el) =>
     el.classList.remove('drop-before', 'drop-after', 'drop-into'),
   )
   state.dropTarget = null
+}
+
+// ---- navbar（顶部导航）拖拽 ----
+
+function onNavbarDragStart(e) {
+  const item = e.target.closest('#menu-navbar-visual .vitem[data-ni]')
+  if (!item) return
+  if (!menuJsonFromTextareas()) {
+    e.preventDefault()
+    toast('navbar / sidebar 的 JSON 语法有误，先修正再拖拽', 'err')
+    return
+  }
+  state.drag = { type: 'navbar', ni: Number(item.dataset.ni) }
+  state.dragEl = item
+  item.classList.add('dragging')
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    try { e.dataTransfer.setData('text/plain', 'menu-navbar-drag') } catch { /* ignore */ }
+  }
+}
+
+function onNavbarDragOver(e) {
+  if (!state.drag || state.drag.type !== 'navbar') return
+  const item = e.target.closest('#menu-navbar-visual .vitem[data-ni]')
+  clearDropIndicators()
+  if (!item) return
+  const ni = Number(item.dataset.ni)
+  if (ni === state.drag.ni) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  const rect = item.getBoundingClientRect()
+  const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+  state.dropTarget = { ni, pos }
+  item.classList.add(pos === 'before' ? 'drop-before' : 'drop-after')
+}
+
+function onNavbarDrop(e) {
+  const drag = state.drag
+  const target = state.dropTarget
+  if (!drag || drag.type !== 'navbar' || !target) {
+    cleanupDrag()
+    return
+  }
+  e.preventDefault()
+  const arr = state.menu?.navbar
+  let changed = false
+  if (Array.isArray(arr) && arr[drag.ni] && arr[target.ni] && target.ni !== drag.ni) {
+    const [moved] = arr.splice(drag.ni, 1)
+    let t = target.ni
+    if (drag.ni < t) t -= 1
+    arr.splice(t + (target.pos === 'after' ? 1 : 0), 0, moved)
+    changed = true
+  }
+  cleanupDrag()
+  if (changed) {
+    syncMenuTextareasFromState()
+    markMenuDirty()
+    renderVisualMenu()
+    renderTree()
+    toast('顶部导航顺序已调整（点「保存菜单」后生效）', 'info')
+  }
 }
 
 function cleanupDrag() {
@@ -2123,6 +2265,16 @@ function bind() {
   visual.addEventListener('dragend', cleanupDrag)
   visual.addEventListener('dragleave', (e) => {
     if (!visual.contains(e.relatedTarget)) clearDropIndicators()
+  })
+
+  const navVisual = $('#menu-navbar-visual')
+  navVisual.addEventListener('click', onVisualClick)
+  navVisual.addEventListener('dragstart', onNavbarDragStart)
+  navVisual.addEventListener('dragover', onNavbarDragOver)
+  navVisual.addEventListener('drop', onNavbarDrop)
+  navVisual.addEventListener('dragend', cleanupDrag)
+  navVisual.addEventListener('dragleave', (e) => {
+    if (!navVisual.contains(e.relatedTarget)) clearDropIndicators()
   })
 
   // 加入菜单对话框
