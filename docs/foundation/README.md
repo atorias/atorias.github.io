@@ -6,7 +6,12 @@
 
 <a class="card" href="/foundation/linux.html">
   <h3>Linux 系统</h3>
-  <p>目录结构、yum/apt、时间同步、文件与进程排查、打包解压、磁盘清理</p>
+  <p>目录结构（FHS 分组速查）、系统信息、时间同步、文件与进程排查、压缩、磁盘清理</p>
+</a>
+
+<a class="card" href="/foundation/package-management.html">
+  <h3>软件包管理（apt / yum）</h3>
+  <p>源配置、apt 与 dnf/yum 命令对照、本地 deb/rpm、GPG 排错</p>
 </a>
 
 <a class="card" href="/foundation/character-set.html">
@@ -34,5 +39,6 @@
 ## 阅读建议
 
 - 刚接触 Linux：先看 [Linux 系统](/foundation/linux.html)，重点是把 `/etc`、`/proc`、`/var` 三块弄清楚。
+- 装软件、换源、卸载不干净、GPG 报错：看 [软件包管理](/foundation/package-management.html)。
 - 遇到过乱码、`utf8mb4`、Excel 导出的 CSV 编码问题：看 [字符编码](/foundation/character-set.html)。
 - 写 `grep` / `find` / Nginx `location` 卡住：看 [正则表达式](/foundation/regex.html)。

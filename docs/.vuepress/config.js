@@ -26,6 +26,7 @@ const sidebar = {
       children: [
         { text: '概览', link: '/foundation/' },
         { text: 'Linux 系统', link: '/foundation/linux.html' },
+        { text: '软件包管理（apt / yum）', link: '/foundation/package-management.html' },
         { text: '字符编码', link: '/foundation/character-set.html' },
         { text: '正则表达式', link: '/foundation/regex.html' },
         { text: 'USB 接口', link: '/foundation/usb.html' },
