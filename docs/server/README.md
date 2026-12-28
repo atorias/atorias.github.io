@@ -39,6 +39,11 @@
   <p>nmcli 连接 WiFi、查看设备与连接状态</p>
 </a>
 
+<a class="card" href="/server/linux/sysinfo.html">
+  <h3>服务器信息采集（sysinfo.sh）</h3>
+  <p>一条 curl 命令采集系统/CPU/内存/磁盘/网络/Nginx 依赖，只读免 root</p>
+</a>
+
 <a class="card" href="/server/security/ssh-hardening.html">
   <h3>SSH 加固与动态 IP 白名单</h3>
   <p>密钥登录、关闭密码、换端口、lhfw 自动同步腾讯云防火墙（含 uv 安装、IP 查询源与系统代理排坑）</p>

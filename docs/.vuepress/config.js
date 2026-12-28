@@ -49,6 +49,7 @@ const sidebar = {
         { text: 'firewalld', link: '/server/linux/firewalld.html' },
         { text: 'Redis', link: '/server/linux/redis.html' },
         { text: '网络与 WiFi', link: '/server/linux/network.html' },
+        { text: '服务器信息采集（sysinfo）', link: '/server/linux/sysinfo.html' },
       ],
     },
     {
