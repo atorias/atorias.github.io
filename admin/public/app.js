@@ -89,7 +89,8 @@ const state = {
   menuDirty: false,
   menuParseTimer: 0,
   current: null, // 当前打开的文档路径（相对 docs）
-  saved: '', // 上次保存的内容
+  saved: '', // 上次保存的内容（统一用 \n，与编辑器里的内容比较）
+  eol: '\n', // 当前文件原来的换行风格：'\n' 或 '\r\n'，保存时还原
   previewTimer: 0,
   busy: false,
   saving: false,
@@ -164,6 +165,17 @@ function fmtSize(n) {
   if (v < 1024) return v + ' B'
   if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB'
   return (v / 1024 / 1024).toFixed(1) + ' MB'
+}
+
+/** 统一成 LF（CodeMirror 内部的文档只有 \n），用于编辑和「有没有改过」的比较 */
+function normalizeEol(text) {
+  return String(text ?? '').replace(/\r\n?/g, '\n')
+}
+
+/** 保存时还原成文件原来的换行风格（CRLF 文件继续写 CRLF，避免整篇 diff） */
+function applyEol(text, eol) {
+  const t = String(text ?? '')
+  return eol === '\r\n' ? t.replace(/\r?\n/g, '\r\n') : t
 }
 
 function defaultCommitMessage() {
@@ -453,9 +465,12 @@ async function openFile(path, line) {
   }
   try {
     const data = await api('/api/file?path=' + encodeURIComponent(path))
+    // 记录原文件的换行风格；编辑器里统一用 \n 比较，否则 CRLF 文件会被误判为「未保存」
+    state.eol = /\r\n/.test(data.content) ? '\r\n' : '\n'
+    const content = normalizeEol(data.content)
     state.current = data.path
-    state.saved = data.content
-    ed.setValue(data.content)
+    state.saved = content
+    ed.setValue(content)
     $('#cur-path').textContent = data.path
     updateDirty()
     updateEditorStatus()
@@ -480,8 +495,9 @@ async function save() {
   state.saving = true
   const path = state.current
   const content = ed.getValue()
+  const fileText = applyEol(content, state.eol)
   try {
-    await api('/api/file', { method: 'POST', body: { path, content } })
+    await api('/api/file', { method: 'POST', body: { path, content: fileText } })
     if (state.current === path) {
       state.saved = content
       updateDirty()
@@ -596,6 +612,7 @@ async function deleteFile() {
     await api('/api/file/delete', { method: 'POST', body: { path } })
     state.current = null
     state.saved = ''
+    state.eol = '\n'
     ed.setValue('')
     $('#cur-path').textContent = '未打开文档'
     updateDirty()
