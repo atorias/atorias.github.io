@@ -11,6 +11,7 @@
 | `pnpm run dev`（可简写 `pnpm dev`） | **启动文档后台**（本页） |
 | `pnpm build` | **构建文档站**（等价于原来的 `pnpm docs:build`，CI 也用它） |
 | `pnpm run docs:dev` | VuePress 自己的开发服务器，用来预览真实主题效果 |
+| `pnpm run editor:build` | 改过 `admin/editor-src/` 后重新打包 CodeMirror 编辑器（平时不用跑） |
 
 `docs:admin`、`docs:build` 作为别名仍然保留，效果和 `dev`、`build` 相同。
 
@@ -29,7 +30,7 @@ pnpm run dev
 - 真实主题预览的 VuePress dev server 端口从 `8090` 开始向后找空闲端口；可用 `ADMIN_PREVIEW_PORT` 改起点
 - 停止：终端里 `Ctrl+C`（后台启动的 VuePress 预览服务会一起退出）
 
-> 首次运行需要 `pnpm install`：预览用 `marked`，图片压缩用 `sharp`，都在 devDependencies 里。
+> 首次运行需要 `pnpm install`：预览用 `marked`，图片压缩用 `sharp`，编辑器用 CodeMirror 6 + esbuild 打包，都在 devDependencies 里。编辑器打包产物已经提交在仓库里，不重新打包也能直接用后台。
 
 可选环境变量：
 
@@ -53,6 +54,27 @@ pnpm run dev
 - 右栏预览，两种模式可切换：
   - **快速预览**（默认）：`marked` 渲染，350ms 防抖，秒出。站内链接点开对应文档，外链新标签打开，`/images/...` 本地图片也能显示。
   - **真实主题**：点「真实主题」后，后台按需启动一个 **VuePress dev server**（首次约 5~30 秒），用 iframe 加载当前文档的真实主题页面；之后切换文档、保存都会热更新。栏上有「刷新」和「新标签打开 ↗」（想在完整窗口里看时用）。该服务一直运行到后台退出（或占用端口被回收），不点「真实主题」就不会启动。
+
+#### 编辑器（CodeMirror 6）
+
+中间的编辑区不是 textarea，而是打包进仓库的 CodeMirror 6：
+
+- **Markdown 语法高亮**：标题（字号加大）、粗体、斜体、链接、行内代码、引用、列表、表格；围栏代码块里按语言高亮：bash/sh/shell、powershell、ini/conf/systemd、toml、docker、nginx、json、js/ts、html/vue、sql/mysql、go、yaml、markdown；
+- **行号**、当前行高亮、括号匹配、选区内的相同词高亮、括号自动闭合；
+- **格式工具栏**（编辑器上方一行）：撤销 / 重做、H2、粗体 B、斜体 I、行内代码 `</>`、代码块、引用、无序列表、有序列表、任务列表、链接、表格、分割线。再点一次同样的按钮会取消（比如粗体再点一次去掉 `**`）；多行选区按行加 / 去前缀；有序列表自动编号。所有工具栏操作都进撤销历史（Ctrl+Z 可退）；
+- **快捷键**：`Ctrl+B` 粗体、`Ctrl+I` 斜体、`Ctrl+E` 行内代码、`Ctrl+K` 链接、`Ctrl+Z` / `Ctrl+Y` 撤销 / 重做、`Tab` 缩进；`Enter` 在列表里自动续行（`- `、`1. `、`- [ ] `、`> `），空项回车退出列表；列表 / 标记处按 `Backspace` 只删标记；
+- **查找 / 替换**：编辑器里 `Ctrl+F` 打开面板（已汉化：查找、替换、下一个、上一个、全部、区分大小写、正则、整词），支持正则和全部替换；`Esc` 关闭。左侧栏的「搜索」仍是全站搜索，两回事；
+- **状态栏**（编辑器底部）：当前行 / 列、选中字符数、文档字符数 / 行数；
+- 工具栏不会抢走编辑器焦点，选中的文字格式会保留；字体、换行、行高与站点代码风格一致；
+- 如果 `/vendor/cm/editor.js` 加载失败（比如手动删了 vendor 目录），会自动降级为原来的纯 textarea（隐藏工具栏并提示），功能不受影响。
+
+编辑器源码在 `admin/editor-src/editor.js`（依赖在 `package.json` 的 devDependencies），用 esbuild 打成 `admin/public/vendor/cm/`（约 675 KB，按语言拆成多个 chunk，**已提交到仓库**，所以直接 `pnpm run dev` 就能用，不需要先打包）。改编辑器源码或升级 CodeMirror 后才需要：
+
+```bash
+pnpm run editor:build
+```
+
+`vendor/cm/` 是生成产物，不要手改；要给代码块加高亮语言，在 `editor-src/editor.js` 的 `codeLanguages` 里加一行再重新打包。
 
 ### 2. 菜单
 
@@ -118,7 +140,8 @@ pnpm run dev
 
 - **快速预览**是 `marked` 近似渲染，不等同于 VuePress 主题（容器、提示块、组件、主题样式都不同）；要看真实效果用「真实主题」或 `pnpm run docs:dev` / 构建产物；
 - **真实主题**依赖 VuePress dev server：首次启动要等几秒，占用一个端口（默认 8090 起）和额外内存；iframe 里显示的是完整的站点页面（窄栏下是移动端样式），要完整窗口看就点「新标签打开 ↗」；后台进程被强杀可能留下 dev server 进程，重新启动会占用下一个端口，必要时手动结束或重启；
-- 没有自动保存 / 撤销栈（textarea 本身的 Ctrl+Z 可用）；
+- 编辑器是**源码模式**（Markdown 源码 + 右侧预览），不是 Typora 那种所见即所得；
+- 没有自动保存；撤销历史只在当前打开的文件内有效（切换文档会清空），保存前的修改靠「● 未保存」和离开确认兜底；
 - 图片引用识别是保守的文本匹配（文件名出现在 `docs/` 文本里就算引用），可能把实际没用到的图片判为"被引用"；反过来，只被 `public/scripts/` 里的脚本、外部仓库引用的图片会被判为未引用，删除前留意；
 - 图片压缩只做"同格式、限宽、重编码"，不转换格式；gif / svg / ico / 动图跳过；
 - 没有草稿 / 定时发布：`git push` 就是发布，本地 commit 不会上线；
@@ -147,10 +170,14 @@ pnpm run dev
 ```text
 admin/
 ├── server.mjs          # HTTP 服务：静态界面 + /api/* + 构建 / 发布 / Actions / 图片 / 预览服务
+├── editor-src/
+│   ├── editor.js       # CodeMirror 6 编辑器源码（语言高亮、主题、工具栏格式化）
+│   └── build.mjs       # esbuild 打包脚本：pnpm run editor:build
 ├── public/
 │   ├── index.html      # 页面骨架（token 在这里注入）
 │   ├── style.css       # 样式
-│   └── app.js          # 交互逻辑（原生 JS）
+│   ├── app.js          # 交互逻辑（原生 JS）
+│   └── vendor/cm/      # CodeMirror 打包产物（已提交，构建脚本生成）
 └── README.md
 ```
 

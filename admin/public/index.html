@@ -43,7 +43,35 @@
           <label class="btn" title="上传图片并插入到光标处">插入图片<input id="image-input" type="file" accept="image/*" hidden /></label>
           <button type="button" id="btn-save" class="btn primary" title="保存（Ctrl+S）">保存 <kbd>Ctrl+S</kbd></button>
         </div>
-        <textarea id="editor" spellcheck="false" placeholder="从左侧选择一个文档开始编辑，或点「新建」。" aria-label="Markdown 编辑器"></textarea>
+        <div id="editor-toolbar" class="md-toolbar" role="toolbar" aria-label="Markdown 格式工具栏">
+          <button type="button" class="md-tool" data-md="undo" title="撤销（Ctrl+Z）">↶</button>
+          <button type="button" class="md-tool" data-md="redo" title="重做（Ctrl+Y）">↷</button>
+          <span class="md-sep"></span>
+          <button type="button" class="md-tool" data-md="h2" title="二级标题">H2</button>
+          <button type="button" class="md-tool" data-md="bold" title="粗体（Ctrl+B）"><b>B</b></button>
+          <button type="button" class="md-tool" data-md="italic" title="斜体（Ctrl+I）"><i>I</i></button>
+          <button type="button" class="md-tool" data-md="code" title="行内代码（Ctrl+E）">&lt;/&gt;</button>
+          <button type="button" class="md-tool" data-md="codeblock" title="代码块">代码块</button>
+          <button type="button" class="md-tool" data-md="quote" title="引用">引用</button>
+          <button type="button" class="md-tool" data-md="ul" title="无序列表">• 列表</button>
+          <button type="button" class="md-tool" data-md="ol" title="有序列表">1. 列表</button>
+          <button type="button" class="md-tool" data-md="task" title="任务列表">☑ 任务</button>
+          <button type="button" class="md-tool" data-md="link" title="链接（Ctrl+K）">链接</button>
+          <button type="button" class="md-tool" data-md="table" title="插入表格">表格</button>
+          <button type="button" class="md-tool" data-md="hr" title="分割线">分割线</button>
+          <span class="spacer"></span>
+          <span class="md-tip" title="在编辑器里按 Ctrl+F 打开搜索 / 替换（支持正则）">Ctrl+F 搜索替换</span>
+        </div>
+        <div id="editor-host" class="editor-host">
+          <div class="editor-loading">正在加载 Markdown 编辑器…</div>
+        </div>
+        <div id="editor-status" class="editor-status">
+          <span id="ed-status-pos">行 1，列 1</span>
+          <span class="ed-dot">·</span>
+          <span id="ed-status-count">0 字符 / 0 行</span>
+          <span class="spacer"></span>
+          <span id="ed-status-mode" class="ed-mode">编辑器</span>
+        </div>
       </section>
 
       <section class="preview-pane">

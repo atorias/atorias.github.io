@@ -507,3 +507,32 @@ p.muted { margin: 6px 0; line-height: 1.6; }
 .editor-bar { gap: 5px; }
 .editor-bar .btn { padding: 5px 8px; font-size: 12.5px; }
 .editor-bar .cur-path { max-width: 32%; }
+/* ==========================================================================
+   Markdown 编辑器（CodeMirror 6）：工具栏 / 容器 / 状态栏
+   ========================================================================== */
+.md-toolbar {
+  display: flex; align-items: center; gap: 2px; flex: none; padding: 5px 8px;
+  border-bottom: 1px solid var(--border); background: #fbfbfc; overflow-x: auto; white-space: nowrap;
+  scrollbar-width: none;
+}
+.md-toolbar::-webkit-scrollbar { display: none; }
+.md-tool {
+  appearance: none; flex: none; border: 1px solid transparent; background: transparent; font: inherit;
+  font-size: 12px; line-height: 1.2; padding: 4px 7px; border-radius: 5px; color: #3c4043; cursor: pointer;
+  white-space: nowrap; user-select: none;
+}
+.md-tool:hover { background: #eef1f4; color: var(--accent); }
+.md-tool:active { background: var(--accent-soft); }
+.md-sep { width: 1px; height: 16px; background: var(--border-strong); margin: 0 4px; flex: none; }
+.md-tip { font-size: 11px; color: #9aa0a6; flex: none; padding-left: 8px; }
+.editor-host { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; background: #fff; }
+.editor-host > .cm-editor { flex: 1; min-width: 0; width: 100%; height: 100%; }
+.editor-host > #editor { height: 100%; }
+.editor-loading { padding: 18px; color: var(--muted); font-size: 13px; }
+.editor-status {
+  display: flex; align-items: center; gap: 6px; flex: none; padding: 4px 12px;
+  border-top: 1px solid var(--border); background: #fbfbfc; color: var(--muted);
+  font-family: var(--mono); font-size: 11.5px; white-space: nowrap; overflow: hidden;
+}
+.editor-status .ed-dot { color: #c9ccd1; }
+.editor-status .ed-mode { color: #9aa0a6; }

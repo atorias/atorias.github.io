@@ -12,10 +12,74 @@ const DEPLOY_TIMEOUT_MS = 10 * 60 * 1000
 const $ = (sel, root = document) => root.querySelector(sel)
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel))
 
-const editor = $('#editor')
 const preview = $('#preview')
 const previewState = { mode: 'md', dev: null } // dev: { url, port }
 const modal = $('#modal')
+
+// 编辑器适配层：优先 CodeMirror 6（ed.cm），加载失败时降级为纯 textarea（ed.ta）
+const ed = {
+  mode: 'loading',
+  cm: null,
+  ta: null,
+  getValue() {
+    if (this.cm) return this.cm.getValue()
+    return this.ta ? this.ta.value : ''
+  },
+  setValue(text) {
+    if (this.cm) this.cm.setValue(String(text ?? ''))
+    else if (this.ta) this.ta.value = String(text ?? '')
+  },
+  focus() {
+    if (this.cm) this.cm.focus()
+    else if (this.ta) this.ta.focus()
+  },
+  insertAtCursor(text) {
+    if (this.cm) {
+      this.cm.insertAtCursor(text)
+      return
+    }
+    if (!this.ta) return
+    this.ta.setRangeText(text, this.ta.selectionStart, this.ta.selectionEnd, 'end')
+    this.ta.focus()
+  },
+  gotoLine(line) {
+    if (this.cm) {
+      this.cm.gotoLine(line)
+      return
+    }
+    const ta = this.ta
+    if (!ta) return
+    const lines = ta.value.split('\n')
+    const idx = Math.min(Math.max(1, line), lines.length)
+    let pos = 0
+    for (let i = 0; i < idx - 1; i++) pos += lines[i].length + 1
+    const end = pos + (lines[idx - 1] || '').length
+    ta.focus()
+    ta.setSelectionRange(pos, end)
+    const lh = parseFloat(getComputedStyle(ta).lineHeight) || 22
+    ta.scrollTop = Math.max(0, (idx - 1) * lh - ta.clientHeight / 3)
+  },
+  format(action) {
+    if (!this.cm) return false
+    const ok = this.cm.format(action)
+    updateEditorStatus()
+    return ok
+  },
+  cursor() {
+    if (this.cm) return this.cm.cursor()
+    const ta = this.ta
+    if (!ta) return { line: 1, col: 1, selected: 0, chars: 0, lines: 1 }
+    const before = ta.value.slice(0, ta.selectionStart)
+    const linesBefore = before.split('\n')
+    return {
+      line: linesBefore.length,
+      col: linesBefore[linesBefore.length - 1].length + 1,
+      selected: Math.abs(ta.selectionEnd - ta.selectionStart),
+      chars: ta.value.length,
+      lines: ta.value.split('\n').length,
+    }
+  },
+}
 
 const state = {
   docs: [],
@@ -299,9 +363,70 @@ async function refreshTree() {
 // ---------------------------------------------------------------------------
 
 function updateDirty() {
-  const dirty = !!state.current && editor.value !== state.saved
+  const dirty = !!state.current && ed.getValue() !== state.saved
   $('#dirty').classList.toggle('hidden', !dirty)
   return dirty
+}
+
+function onEditorChanged() {
+  updateDirty()
+  schedulePreview()
+  updateEditorStatus()
+}
+
+function updateEditorStatus() {
+  const pos = $('#ed-status-pos')
+  const count = $('#ed-status-count')
+  if (!pos || !count) return
+  const c = ed.cursor()
+  pos.textContent = `行 ${c.line}，列 ${c.col}` + (c.selected ? `（已选 ${c.selected}）` : '')
+  count.textContent = `${c.chars} 字符 / ${c.lines} 行`
+}
+
+/** 创建编辑器：优先 CodeMirror 6（打包在 /vendor/cm/editor.js），失败则降级为 textarea */
+async function initEditor() {
+  const host = $('#editor-host')
+  try {
+    const mod = await import('/vendor/cm/editor.js')
+    host.textContent = ''
+    const cm = mod.createMarkdownEditor({
+      parent: host,
+      doc: '',
+      placeholder: '从左侧选择一个文档开始编辑，或点「新建」。',
+      onChange: () => onEditorChanged(),
+      onCursor: () => updateEditorStatus(),
+      onPaste: (event) => onPaste(event),
+    })
+    ed.cm = cm
+    ed.mode = 'cm'
+    $('#ed-status-mode').textContent = 'CodeMirror · Markdown'
+    window.__adminEditor = cm
+  } catch (err) {
+    console.warn('CodeMirror 加载失败，降级为纯文本编辑器', err)
+    host.textContent = ''
+    const ta = document.createElement('textarea')
+    ta.id = 'editor'
+    ta.className = 'editor-fallback'
+    ta.spellcheck = false
+    ta.placeholder = '从左侧选择一个文档开始编辑，或点「新建」。'
+    ta.setAttribute('aria-label', 'Markdown 编辑器')
+    ta.addEventListener('input', () => onEditorChanged())
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault()
+        ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end')
+      }
+    })
+    ta.addEventListener('paste', (e) => { onPaste(e) })
+    host.appendChild(ta)
+    ed.ta = ta
+    ed.mode = 'plain'
+    $('#editor-toolbar')?.classList.add('hidden')
+    $('#ed-status-mode').textContent = '纯文本模式（编辑器加载失败）'
+    window.__adminEditor = null
+    toast('Markdown 编辑器加载失败，已降级为纯文本编辑', 'err')
+  }
+  updateEditorStatus()
 }
 
 async function confirmDiscard() {
@@ -318,11 +443,11 @@ async function confirmDiscard() {
 async function openFile(path, line) {
   if (path === state.current) {
     hideSearchResults()
-    editor.focus()
-    if (line) focusLine(line)
+    ed.focus()
+    if (line) ed.gotoLine(line)
     return
   }
-  if (state.current && editor.value !== state.saved) {
+  if (state.current && ed.getValue() !== state.saved) {
     const ok = await confirmDiscard()
     if (!ok) return
   }
@@ -330,32 +455,20 @@ async function openFile(path, line) {
     const data = await api('/api/file?path=' + encodeURIComponent(path))
     state.current = data.path
     state.saved = data.content
-    editor.value = data.content
-    editor.scrollTop = 0
+    ed.setValue(data.content)
     $('#cur-path').textContent = data.path
     updateDirty()
+    updateEditorStatus()
     markActive()
     try { localStorage.setItem(KEY_LAST, data.path) } catch { /* ignore */ }
     hideSearchResults()
     schedulePreview(0)
-    editor.focus()
-    if (line) focusLine(line)
+    ed.focus()
+    if (line) ed.gotoLine(line)
     if (previewState.mode === 'real' && previewState.dev?.url) setRealIframeSrc()
   } catch (e) {
     toast('打开失败：' + e.message, 'err')
   }
-}
-
-function focusLine(line) {
-  const lines = editor.value.split('\n')
-  const idx = Math.min(Math.max(1, line), lines.length)
-  let pos = 0
-  for (let i = 0; i < idx - 1; i++) pos += lines[i].length + 1
-  const end = pos + (lines[idx - 1] || '').length
-  editor.focus()
-  editor.setSelectionRange(pos, end)
-  const lh = parseFloat(getComputedStyle(editor).lineHeight) || 22
-  editor.scrollTop = Math.max(0, (idx - 1) * lh - editor.clientHeight / 3)
 }
 
 async function save() {
@@ -366,7 +479,7 @@ async function save() {
   if (state.saving) return false
   state.saving = true
   const path = state.current
-  const content = editor.value
+  const content = ed.getValue()
   try {
     await api('/api/file', { method: 'POST', body: { path, content } })
     if (state.current === path) {
@@ -396,7 +509,7 @@ function cleanRelPath(input) {
 }
 
 async function newFile() {
-  if (state.current && editor.value !== state.saved) {
+  if (state.current && ed.getValue() !== state.saved) {
     const ok = await confirmDiscard()
     if (!ok) return
   }
@@ -434,7 +547,7 @@ async function renameFile() {
     toast('还没有打开文档', 'info')
     return
   }
-  if (editor.value !== state.saved) {
+  if (ed.getValue() !== state.saved) {
     const ok = await save()
     if (!ok) return
   }
@@ -483,9 +596,10 @@ async function deleteFile() {
     await api('/api/file/delete', { method: 'POST', body: { path } })
     state.current = null
     state.saved = ''
-    editor.value = ''
+    ed.setValue('')
     $('#cur-path').textContent = '未打开文档'
     updateDirty()
+    updateEditorStatus()
     preview.innerHTML = ''
     try { localStorage.removeItem(KEY_LAST) } catch { /* ignore */ }
     await refreshTree()
@@ -754,10 +868,10 @@ function schedulePreview(delay = 350) {
 
 async function renderPreview() {
   if (previewState.mode !== 'md') return
-  const content = editor.value
+  const content = ed.getValue()
   try {
     const data = await api('/api/preview', { method: 'POST', body: { content } })
-    if (editor.value !== content) return // 已经改了，丢弃过期结果
+    if (ed.getValue() !== content) return // 已经改了，丢弃过期结果
     preview.innerHTML = data.html
   } catch {
     /* 预览失败不打扰编辑 */
@@ -861,6 +975,9 @@ function setPreviewMode(mode) {
   updateRealOpenLink()
   if (mode === 'md') {
     schedulePreview(0)
+    // 切回快速预览后把 iframe 卸载成空白页，避免它在后台继续连 dev server / 报错
+    const iframe = $('#real-preview')
+    if (iframe.getAttribute('src') !== 'about:blank') iframe.src = 'about:blank'
   } else if (!state.current) {
     showRealCover('先从左侧打开一个文档，再启动真实主题预览。', { hideButton: true })
   } else if (previewState.dev?.url) {
@@ -893,12 +1010,10 @@ function readAsDataURL(file) {
 }
 
 function insertAtCursor(text) {
-  const start = editor.selectionStart
-  const end = editor.selectionEnd
-  editor.setRangeText(text, start, end, 'end')
-  editor.focus()
+  ed.insertAtCursor(text)
   updateDirty()
   schedulePreview()
+  updateEditorStatus()
 }
 
 async function uploadImageFile(file) {
@@ -923,20 +1038,23 @@ async function uploadImageFile(file) {
   }
 }
 
+/** 粘贴：如果剪贴板里是图片就上传并插入 Markdown（返回 true 表示已处理，阻止默认粘贴） */
 function onPaste(e) {
   const items = e.clipboardData && e.clipboardData.items
-  if (!items) return
+  if (!items) return false
   for (const it of items) {
     if (it.kind === 'file' && it.type.startsWith('image/')) {
       e.preventDefault()
+      if (e.stopPropagation) e.stopPropagation()
       const f = it.getAsFile()
-      if (!f) return
+      if (!f) return false
       const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
       const named = new File([f], f.name || `paste-${stamp}.png`, { type: f.type || 'image/png' })
       uploadImageFile(named).catch(() => {})
-      return
+      return true
     }
   }
+  return false
 }
 
 async function loadImages() {
@@ -1837,7 +1955,7 @@ async function runPublish() {
   }
   const doBuild = $('#pub-build').checked
   const unsaved = []
-  if (state.current && editor.value !== state.saved) unsaved.push('当前文档有未保存的修改')
+  if (state.current && ed.getValue() !== state.saved) unsaved.push('当前文档有未保存的修改')
   if (state.menuDirty) unsaved.push('菜单有未保存的编辑')
   if (unsaved.length) {
     const ok = await ask({
@@ -1914,17 +2032,16 @@ function switchTab(name) {
 function bind() {
   $$('.tab').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)))
 
-  editor.addEventListener('input', () => {
-    updateDirty()
-    schedulePreview()
+  // 格式工具栏：点按钮时不要抢走编辑器焦点（保留选区）
+  const toolbar = $('#editor-toolbar')
+  toolbar.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button')) e.preventDefault()
   })
-  editor.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      editor.setRangeText('  ', editor.selectionStart, editor.selectionEnd, 'end')
-    }
+  toolbar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-md]')
+    if (!btn || btn.disabled) return
+    ed.format(btn.dataset.md)
   })
-  editor.addEventListener('paste', onPaste)
 
   $('#btn-save').addEventListener('click', () => save())
   $('#btn-new').addEventListener('click', () => newFile())
@@ -2046,7 +2163,7 @@ function bind() {
   })
 
   window.addEventListener('beforeunload', (e) => {
-    if (state.current && editor.value !== state.saved) {
+    if (state.current && ed.getValue() !== state.saved) {
       e.preventDefault()
       e.returnValue = ''
     }
@@ -2055,6 +2172,7 @@ function bind() {
 
 async function init() {
   bind()
+  await initEditor()
   try {
     await refreshTree()
   } catch (e) {
