@@ -605,8 +605,15 @@ async function actionsInfo(shaParam) {
   if (!sha) {
     const head = await run('git', ['rev-parse', 'HEAD'])
     sha = head.stdout.trim()
+  } else if (!/^[0-9a-f]{7,40}$/i.test(sha)) {
+    throw new HttpError(400, 'sha 不合法')
   }
-  if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new HttpError(400, 'sha 不合法')
+  // GitHub 的 head_sha 过滤要求完整 40 位；短 sha 先用 git 解析成完整提交号
+  if (sha.length < 40) {
+    const full = await run('git', ['rev-parse', '--verify', sha + '^{commit}'])
+    if (!full.ok || !full.stdout.trim()) throw new HttpError(400, '找不到提交：' + sha)
+    sha = full.stdout.trim()
+  }
 
   const apiUrl = `https://api.github.com/repos/${gh.owner}/${gh.repo}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=10`
   const headers = {
