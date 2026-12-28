@@ -11,12 +11,12 @@
 
 <a class="card" href="/tools/git.html">
   <h3>Git</h3>
-  <p>源码编译安装、代理设置、换行符、忽略已追踪文件、打 tag</p>
+  <p>配置、日常提交、分支 merge / rebase、远程、撤销回退、reflog 找回、标签与常见问题</p>
 </a>
 
 <a class="card" href="/tools/markdown.html">
   <h3>Markdown</h3>
-  <p>标题、强调、引用、列表、链接、图片、表格</p>
+  <p>标题/强调/列表/代码/表格/链接图片、GitHub 扩展语法、常见坑与 README 模板</p>
 </a>
 
 <a class="card" href="/tools/hashcat.html">
