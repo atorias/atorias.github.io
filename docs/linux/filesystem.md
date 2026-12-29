@@ -148,4 +148,178 @@ Linux 的文件系统是一棵以 `/` 为根的树，FHS（Filesystem Hierarchy 
 | `/tmp` | 临时文件，所有用户可写；很多系统启动时清空 |
 | `/lost+found` | 非正常关机后 fsck 恢复出的文件碎片 |
 
-> 相关：[进程与端口](/linux/process-ports.html)（`/proc/<pid>/` 里看进程）、[Linux 权限系统](/linux/permissions.html)（目录 / 文件权限）、[软件包管理](/linux/package-management.html)（`/etc/apt`、`/usr/bin` 等目录的由来）。
+## 常用 `/proc` 文件怎么读
+
+`/proc` 不是磁盘上的目录，是内核现场生成的数据；文件大小常显示 0，读的时候才去内核取值。
+
+| 文件 | 内容 |
+| --- | --- |
+| `/proc/cpuinfo` | 每个逻辑 CPU 的型号、频率、flags、核数 |
+| `/proc/meminfo` | 内存总量/空闲/可用、buffers、cached、swap、dirty、slab |
+| `/proc/loadavg` | 1/5/15 分钟负载 + 运行中/总进程数 + 最近 PID |
+| `/proc/uptime` | 开机时长与累计空闲时间 |
+| `/proc/mounts` | 当前挂载（`mount` 读的就是它；`findmnt` 更易读） |
+| `/proc/filesystems` | 内核支持的文件系统类型 |
+| `/proc/version` | 内核版本与编译信息 |
+| `/proc/cmdline` | 启动时内核参数（`dmesg` 的开头也有） |
+| `/proc/swaps` | 启用的 swap 设备/文件 |
+| `/proc/partitions` | 内核识别到的块设备与分区 |
+| `/proc/diskstats` | 块设备读写的原始统计（`iostat` 的来源） |
+| `/proc/net/dev` | 每张网卡收发包/字节/错误/丢包 |
+| `/proc/net/tcp`、`/proc/net/udp` | 监听/连接（`ss` 的数据来源，十六进制地址） |
+| `/proc/sys/` | 内核参数（`sysctl` 的读写入口，见 [启动与内核](/linux/boot-kernel.html)） |
+
+**`/proc/meminfo` 的重点字段：**
+
+```bash
+awk '/^(MemTotal|MemFree|MemAvailable|Buffers|Cached|SwapTotal|SwapFree|Dirty|Writeback|Slab|SReclaimable):/ {print}' /proc/meminfo
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `MemTotal` | 可用物理内存总量（内核保留部分已扣除） |
+| `MemFree` | 完全未用；Linux 会用空闲内存做缓存，所以它通常很小，**不等于「可用」** |
+| `MemAvailable` | 估算的可分配给新程序的内存量（含可回收缓存）——看内存紧不紧优先看它 |
+| `Buffers` / `Cached` | 块设备缓存 / 页缓存（可回收） |
+| `SwapTotal` / `SwapFree` | swap 总量/剩余 |
+| `Dirty` / `Writeback` | 待写回/正在写回的脏页；长期很高说明 IO 慢或刷盘压力大 |
+| `Slab` / `SReclaimable` | 内核对象缓存 / 其中可回收部分 |
+
+- 读单个进程：`/proc/<pid>/status`、`cmdline`、`environ`、`fd/`、`io`、`oom_score`（详见 [进程与端口](/linux/process-ports.html)）；
+- `/proc` 数值随内核版本/配置略有差异；没有某个文件（如某些容器里）不代表坏了。
+
+## 路径、链接、inode 与挂载点
+
+**路径：**
+
+- **绝对路径**从 `/` 开始：`/var/log/nginx/error.log`；**相对路径**从当前目录开始：`../conf/nginx.conf`；
+- `.` 是当前目录、`..` 是上级目录；`~` 是家目录（shell 展开，不适用于所有场景，脚本里用 `$HOME`）；
+- `cd` 不带参数 = 回家目录；`cd -` = 回上一个目录（`$OLDPWD`）；`pwd -P` 显示解析软链后的物理路径；
+- 路径里任意一段是符号链接时，内核默认跟随它；`realpath x` 打印解析后的绝对路径。
+
+**硬链接 vs 符号链接：**
+
+| | 硬链接 | 符号链接（软链） |
+| --- | --- | --- |
+| 本质 | 同一 inode 的另一个目录项（另一个名字） | 独立文件，内容是一段路径字符串 |
+| 建法 | `ln 原文件 新链接` | `ln -s 目标 链接名` |
+| 跨文件系统 | 不行 | 可以 |
+| 链接目录 | 不允许（普通用户） | 可以（`ln -s /var/www/html /srv/site`） |
+| 原文件删除 | 只要还有硬链接，数据仍在；`ls -l` 的链接数减一 | 软链悬空（`lrwxrwxrwx ... a -> /gone`），读出 `No such file or directory` |
+| 权限/大小 | 与 inode 共享 | 权限恒为 `lrwxrwxrwx`，大小是路径长度，与目标无关 |
+| `ls -l` 第一列 | `-`（与普通文件一样） | `l`，名字后显示 `-> 目标` |
+
+- `inode` 是文件的元数据（权限、属主、大小、时间、数据块位置），**文件名不存在 inode 里**；目录本质是「文件名 → inode 号」的表；
+- `ls -li` 看 inode 号，`stat file` 看完整元数据；同一 inode 被多个名字引用时链接计数 > 1；
+- `df -i` 看 inode 是否耗尽——**有时 `df -h` 还有空间但新建文件失败，就是 inode 满了**（小文件太多，例如失控的缓存/邮件队列）；
+- 删除一个文件只是删掉目录项并减引用；只有链接计数为 0 且没有进程打开它，数据块才释放（这也是「`df` 显示满但 `du` 找不到大文件」的原因，见 [磁盘与文件清理](/linux/disk-cleanup.html)）。
+
+```bash
+# 动手看一遍 inode / 硬链接 / 软链
+mkdir -p /tmp/fs-demo && cd /tmp/fs-demo
+echo hello > a.txt
+ln a.txt a-hard.txt          # 硬链接
+ln -s a.txt a-sym.txt        # 符号链接
+ls -li                        # 看 inode 号与链接计数：a.txt 和 a-hard.txt 同号，计数 2
+stat -c '%n inode=%i links=%h size=%s' a.txt a-hard.txt a-sym.txt
+rm a.txt
+cat a-hard.txt                # 仍然可读（数据还在）
+cat a-sym.txt                 # 悬空：No such file or directory
+readlink a-sym.txt            # 输出 a.txt（符号链接的目标字符串）
+```
+
+**挂载点：** 一个目录被挂载文件系统后，访问它就进入新文件系统；根目录下被挂载覆盖的原有内容会被遮住（卸载后才可见）。
+
+```bash
+findmnt -T /var/log          # 该路径属于哪个文件系统、挂载点、选项
+df -T /var/log               # 文件系统类型与用量
+stat -c '%d %n' / /var /tmp  # 设备号（十六进制）；不同的设备号通常意味着跨了文件系统
+```
+
+> 判断“为什么 `mv` 提示跨设备/为什么硬链接失败”：看挂载点是否跨越了文件系统。跨文件系统搬数据用 `rsync -a` 再删源；同文件系统内 `mv` 是改目录项的原子操作。
+
+## `ls -l` / `stat` / `namei` 输出怎么读
+
+```text
+-rw-r--r--  1 deploy deploy 1234 Dec 29 10:00 app.conf
+drwxr-xr-x  2 deploy deploy 4096 Dec 29 10:00 conf.d
+lrwxrwxrwx  1 root   root     20 Dec 29 10:00 access.log -> /var/log/nginx/access.log
+```
+
+| 位置 | 含义 |
+| --- | --- |
+| 第 1 位 | 类型：`-` 普通文件、`d` 目录、`l` 符号链接、`c` 字符设备、`b` 块设备、`p` FIFO、`s` socket |
+| 第 2–10 位 | 属主/属组/其它 的 `rwx`，特殊位占用 `x` 位（如 `rws` 是 setuid + 可执行，`rwt` 是 sticky） |
+| 链接计数 | 普通文件是硬链接数；目录是子目录数（含 `.` 和 `..`） |
+| 属主 / 属组 | 用户和组名；`stat` 里有数字 UID/GID |
+| 大小 | 普通文件是字节数；目录一般是元数据块大小；软链是目标路径长度 |
+| 时间 | 默认是 mtime（修改内容的时间）；`ls -l --full-time` 看完整时间 |
+| 名字 | 软链显示 `名字 -> 目标` |
+
+**`stat` 输出：**
+
+```text
+  File: app.conf
+  Size: 1234        Blocks: 8          IO Block: 4096   regular file
+Device: 0,45        Inode: 1234567     Links: 1
+Access: (0644/-rw-r--r--)  Uid: ( 1000/  deploy)   Gid: ( 1000/  deploy)
+Access: 2026-12-29 10:00:00.000000000 +0800   # atime 访问时间
+Modify: 2026-12-29 10:00:00.000000000 +0800   # mtime 内容修改时间
+Change: 2026-12-29 10:00:00.000000000 +0800   # ctime inode 变更时间（改权限/属主/内容都会变）
+```
+
+| 命令 | 用途 |
+| --- | --- |
+| `stat -c '%a %A %U:%G %s %n' f` | 八进制权限、符号权限、属主:属组、大小、名字 |
+| `stat -c '%y' f` / `stat -c '%Y' f` | 可读 mtime / Unix 秒数 |
+| `stat -c '%i %h' f` | inode 号 / 硬链接数 |
+| `ls -la --time-style=long-iso` | 完整时间，适合记笔记/对比 |
+| `file f` | 文件类型（按内容判断，不只看扩展名）；`file -i` 猜 MIME 与字符集 |
+| `lsattr f` | 扩展属性（`chattr` 设置的不可变/只追加等） |
+
+**`namei -l`：逐级显示路径上每一段的权限**（排查“到某一层目录就进不去了”极好用）：
+
+```bash
+namei -l /var/www/html/index.html
+# f: /var/www/html/index.html
+# drwxr-xr-x root  root  /
+# drwxr-xr-x root  root  var
+# drwxr-xr-x root  root  www
+# drwxr-xr-x root  root  html
+# -rw-r--r-- root  root  index.html
+```
+
+逐行看：**每一级目录都要有 `x` 才能进入**，读文件内容需要文件本身的 `r`；权限判断只认最终结果（属主 > 属组 > 其它，ACL 另算），详细规则见 [Linux 权限系统](/linux/permissions.html)。
+
+## 文件类型、扩展名、shebang 与 magic number
+
+- Linux 不靠扩展名决定文件类型：`a.txt` 可以是脚本，`run` 可以是图片；**可执行文件靠 `x` 权限 + 内容格式**；
+- 扩展名只是约定/给程序识别用（`.conf`、`.sh`、`.log`），`file` 按内容判断；
+- **magic number** 是文件开头若干字节的固定标识，例如 ELF 可执行文件以 `7f 45 4c 46`（`\x7fELF`）开头、PNG 以 `89 50 4e 47`、gzip 以 `1f 8b`、PDF 以 `25 50 44 46`；
+- `file` 命令读的就是 magic 数据库（`/usr/share/misc/magic.mgc` 或 `/usr/share/file/magic`）加内容特征。
+
+```bash
+file /bin/ls                 # ELF 64-bit LSB executable, x86-64, dynamically linked...
+file -k script.sh            # 不只看第一印象，继续判断
+file --mime-type image.png   # image/png
+file --mime-encoding note.md # utf-8 / us-ascii / iso-8859-1
+head -c 16 file | hexdump -C # 看 magic bytes
+xxd file | head              # 十六进制查看（vim 里 :%!xxd 也行）
+strings binary | head        # 从二进制里提取可打印字符串（查版本/路径/提示）
+```
+
+**shebang**（脚本第一行的 `#!`）：
+
+```bash
+#!/usr/bin/env bash        # 用 PATH 里的 bash（跨发行版更稳，推荐）
+#!/bin/bash                # 固定路径
+#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -u   # env -S 可传多个参数（新版 coreutils）
+```
+
+- 内核执行 `./script` 时读 shebang，用对应解释器运行；**shebang 必须在第 1 行第 1 个字节**，前面有空格或 BOM 会失效；
+- 没有 shebang 的可执行文本由 shell 兜底按 `sh` 解释；直接 `bash script.sh` 不依赖 shebang；
+- 文件有 `x` 权限才能 `./script`；仅 `bash script.sh` 只要求读权限；shebang 指定的解释器要存在且路径正确，否则 `bad interpreter: No such file or directory`；
+- Windows 上编辑的脚本变成 CRLF 时，shebang 行尾的 `\r` 会让解释器路径变成 `/usr/bin/env bash\r`，报 `No such file or directory`——`dos2unix` 或 `sed -i 's/\r$//'`（见 [查找与文本处理](/linux/find-text.html)）。
+
+> 相关：[进程与端口](/linux/process-ports.html)（`/proc/<pid>/` 里看进程）、[Linux 权限系统](/linux/permissions.html)（目录/文件权限、`namei` 看权限）、[启动与内核](/linux/boot-kernel.html)（`/proc/sys` 与 sysctl）、[常用命令速查](/linux/commands.html)、[查找与文本处理](/linux/find-text.html)（编码与换行）。

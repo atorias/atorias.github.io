@@ -251,4 +251,190 @@ shellcheck script.sh       # 静态检查（apt install shellcheck），强烈�
 - 脚本里局部开 `set -x` / `set +x`；`PS4='+ ${BASH_SOURCE##*/}:$LINENO: '` 让 `-x` 输出带文件名和行号；
 - 常见风格：开头 `set -euo pipefail`，逻辑放进 `main "$@"`，日志走 stderr，临时文件 `mktemp` + `trap`。
 
-> 相关：[Shell 与命令行基础](/linux/shell.html)、[查找与文本处理](/linux/find-text.html)、[定时任务](/linux/cron.html)、[Linux 权限系统](/linux/permissions.html)（`sudo`、脚本权限）、[systemd 与系统启动](/linux/systemd.html)（把脚本作为服务/timer 跑）。
+## 11. 进阶：getopts、数组、flock 与并发
+
+### getopts 解析短选项
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+usage() { echo "用法: $0 [-f 文件] [-n 次数] [-v] [--] 其它参数..." >&2; exit 2; }
+
+file=""; count=1; verbose=0
+while getopts ":f:n:vh" opt; do
+  case "$opt" in
+    f) file=$OPTARG ;;
+    n) count=$OPTARG ;;
+    v) verbose=1 ;;
+    h) usage ;;
+    :) echo "选项 -$OPTARG 需要参数" >&2; usage ;;
+    \?) echo "未知选项 -$OPTARG" >&2; usage ;;
+  esac
+done
+shift $((OPTIND - 1))          # 去掉已解析的选项，剩下的是位置参数 "$@"
+echo "file=${file:-<无>} count=$count verbose=$verbose 剩余: $*"
+```
+
+- `getopts` 只支持短选项，`-f file` 或 `-ffile`；冒号规则：开头 `:` 表示静默错误（由我们自己输出），选项后 `:` 表示要参数；
+- **长选项**（`--file`）`getopts` 不支持：要么手写 `while (($#)); do case "$1" in --file) ...`，要么用 GNU `getopt` 的 `getopt -o f:n:v -l file:,count:,verbose -- "$@"`（解析后 `eval set --`，需注意引号）；
+- 简单脚本用位置参数 `$1`/`$2` 加默认值就够了，选项多了再上 `getopts`。
+
+### 数组与关联数组
+
+```bash
+files=()                                    # 空数组
+while IFS= read -r line; do
+  files+=("$line")                          # 逐个追加，保留空格
+done < list.txt
+echo "共 ${#files[@]} 项"
+printf '%s\n' "${files[@]}"                 # 每项一个参数（记得引号）
+
+declare -A port=([prod]=8080 [dev]=8081)    # 关联数组（bash 4+）
+for k in "${!port[@]}"; do echo "$k=${port[$k]}"; done
+```
+
+- `"${arr[@]}"` 保留边界，`"${arr[*]}"` 会拼成一个串；遍历下标用 `"${!arr[@]}"`；
+- `mapfile -t lines < file` 一次读入成数组（比 `$(cat file)` 安全，不丢行尾、不拆空格）；
+- 数组元素本身不能是空字节；用 `IFS= read -r` 按行读文件，别用 `for x in $(cat file)`。
+
+### flock：防止同一个任务并发跑两份
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+exec 9>/var/lock/mybackup.lock          # 用 fd 9 打开锁文件（需要对该目录有写权限）
+if ! flock -n 9; then                    # -n 不等待；拿不到锁直接退出
+  echo "另一个备份任务正在运行，跳过" >&2
+  exit 0
+fi
+
+# ... 从这里到脚本结束，锁一直由 fd 9 持有；进程退出锁自动释放
+```
+
+- `flock -n 9`（非阻塞）、`flock -w 60 9`（等 60 秒）、`flock /path/lock -c 'cmd'`（直接包命令）；
+- 锁文件路径放在**固定、可写、同一文件系统**的位置：定时任务里常用 `/var/lock/<name>.lock` 或 `/tmp/<name>.lock`（`/tmp` 重启清空，但锁文件本身不需要持久）；
+- 只在**同一台机器**有效；多机互斥要用数据库/Redis/云锁；容器里的 `/tmp` 是各自命名空间，锁要在共享卷上；
+- 配合 cron 防止「上一次没跑完，下一次又启动」：见 [定时任务](/linux/cron.html)。
+
+### 后台并发与等待
+
+```bash
+pids=()
+for host in host1 host2 host3; do
+  ssh "$host" 'uptime' > "up-$host.log" 2>&1 &
+  pids+=("$!")                            # 记录后台 PID
+done
+failed=0
+for pid in "${pids[@]}"; do
+  if ! wait "$pid"; then                  # wait 拿到每个任务的退出码
+    failed=1
+  fi
+done
+exit "$failed"
+```
+
+- 简单并行优先 `xargs -P`（例如 `printf '%s\n' host1 host2 host3 | xargs -P 4 -I{} ssh {} uptime`）；需要复杂控制再用后台 + `wait`；
+- `wait -n`（bash 4.3+）等**任意一个**任务结束；`jobs -p` 列出当前后台作业 PID；并发数要控制，避免打满 CPU/内存/连接数；
+- 后台任务的输出要各自重定向，否则会交错；子 shell 里的变量改动带不回主脚本（把结果写到临时文件/管道）；
+- `set -e` 下 `wait "$pid"` 失败会直接退出，若想汇总所有失败，设为 `if ! wait` 或临时 `set +e` 并记录状态。
+
+### 期望中的「失败」
+
+`grep` 没匹配（退出码 1）、`diff` 发现差异（1）、`read` 到文件尾（1）都是**正常语义**，但在 `set -e` 下会中止脚本。处理方式：
+
+```bash
+# 1) 放在 if 条件里（条件位置的失败不触发 set -e）
+if grep -q "ERROR" app.log; then
+  echo "有错误"
+fi
+
+# 2) 预期可能失败且想忽略：显式 || true（别全局 set +e）
+count=$(grep -c "ERROR" app.log || true)
+exists=$(diff -q a b >/dev/null 2>&1 || true)
+
+# 3) 保留退出码
+rc=0
+cmd || rc=$?
+if (( rc != 0 )); then echo "cmd 失败: $rc" >&2; fi
+```
+
+- 命令替换失败会让 `set -e` 退出：`out=$(cmd)`，`cmd` 失败即退出；若要容忍，包在 `if` 里或用 `|| true`；
+- `pipefail` 下管道中任意一段失败都算失败；如果预期前段可能失败（如 `grep | head`），用 `if` 包住整个管道或显式处理；
+- 不要用 `set +e` 包一大段代码然后忘记恢复；更不要用 `|| true` 掩盖真正的错误（至少记录日志）。
+
+## 12. 工程化：日志、目录结构、bats 测试与 CI
+
+**日志与退出码约定：**
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+readonly PROG=${0##*/}
+log()  { printf '%s [%s] %s\n' "$(date '+%F %T')" "$1" "${*:2}" >&2; }
+info() { log INFO "$@"; }
+warn() { log WARN "$@"; }
+die()  { log ERROR "$@"; exit 1; }
+
+info "开始处理"
+# stdout 留给“数据”（可被管道/重定向），日志走 stderr（> /var/log/x.log 2>&1 时二者都进文件）
+```
+
+| 约定 | 建议 |
+| --- | --- |
+| 退出码 | 0 成功；1 一般错误；2 用法错误；其它按脚本自定义并在文档说明 |
+| 日志 | 带时间戳、脚本名、级别；写 stderr 或日志文件（目录 750/640）；轮转交给 logrotate |
+| 配置 | 环境变量/配置文件读取，给默认值：`PORT=${PORT:-8080}`；密钥从文件/环境读，**不要写进脚本或提交到 git** |
+| 定位自身 | `SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)`，配置文件用 `$SCRIPT_DIR/../conf` 定位 |
+| 临时文件 | `tmp=$(mktemp -d)`；`trap 'rm -rf -- "$tmp"' EXIT`；不要用固定 `/tmp/xxx`（并发会撞） |
+| 互斥 | `flock`（见上一节）；锁文件放固定路径 |
+| 参数 | 必填参数校验，错误时打印 usage 到 stderr 并 `exit 2` |
+| 结构 | `main "$@"` 入口；函数按职责拆；关键分支加注释说明“为什么” |
+
+**测试（bats-core）：**
+
+```bash
+# 安装：apt install bats / dnf install bats（或按 bats-core 官方文档用源码/包管理）
+mkdir -p tests
+cat > tests/usage.bats <<'EOF'
+#!/usr/bin/env bats
+BIN="${BATS_TEST_DIRNAME}/../hello.sh"
+
+@test "无参数时使用默认名字" {
+  run "$BIN"
+  [ "$status" -eq 0 ]
+  [ "$output" = "hello, world" ]
+}
+
+@test "传入名字" {
+  run "$BIN" alice
+  [ "$status" -eq 0 ]
+  [ "$output" = "hello, alice" ]
+}
+EOF
+bats tests/usage.bats
+```
+
+- `bats` 每个 `@test` 独立运行；`run` 捕获 `$status`/`$output`；`load test_helper` 复用准备逻辑；测试里用 `mktemp -d` 建隔离目录，`teardown` 清理；
+- **静态检查**：`shellcheck script.sh`（`apt install shellcheck` / `dnf install ShellCheck`）；`shfmt -d -i 2 script.sh` 检查格式；
+- **CI**（以 GitHub Actions 为例）：
+
+```yaml
+name: shell
+on: [push, pull_request]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -S warning scripts/*.sh
+      - name: bats
+        run: |
+          sudo apt-get update && sudo apt-get install -y bats
+          bats tests/
+```
+
+- `shellcheck` 有误报时不要整文件关闭，最小范围注释：`# shellcheck disable=SC2086`（并写原因）；
+- 脚本库/工具集建议单独仓库或目录，配合 README、CHANGELOG、版本号；常用模板见 [模板与速查](/linux/templates.html)；Makefile 基础见 [编译、动态库与依赖](/linux/compile.html)。
+
+> 相关：[Shell 与命令行基础](/linux/shell.html)、[查找与文本处理](/linux/find-text.html)、[定时任务](/linux/cron.html)、[Linux 权限系统](/linux/permissions.html)（`sudo`、脚本权限）、[systemd 与系统启动](/linux/systemd.html)（把脚本作为服务/timer 跑）、[模板与速查](/linux/templates.html)、[编译、动态库与依赖](/linux/compile.html)。

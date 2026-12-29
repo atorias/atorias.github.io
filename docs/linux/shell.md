@@ -150,4 +150,47 @@ grep -n "error" app.log | less
 | `Broken pipe` | 管道下游提前退出（如 `head` 读完就关） |
 | `No space left on device` | 磁盘满（`df -h`）或 inode 满（`df -i`） |
 
-> 相关：[常用命令速查](/linux/commands.html)（忘了命令先翻这里）、[Bash 脚本基础](/linux/bash-scripting.html)（把命令组织成脚本）、[查找与文本处理](/linux/find-text.html)、[Linux 权限系统](/linux/permissions.html)、[SSH 与远程操作](/linux/ssh.html)、[Vim 速查](/linux/vim.html)。
+## 9. 子 shell、花括号、eval 与 `bash -c`
+
+**`( ... )` 子 shell vs `{ ...; }` 当前 shell：**
+
+```bash
+user=deploy
+(cd /tmp && echo "子 shell 里: $PWD")     # 子 shell 里: /tmp
+echo "当前还在: $PWD"                      # 当前目录没变
+
+(cd /tmp && export FOO=bar)               # 子 shell 里 export
+echo "${FOO:-未设置}"                      # 未设置（子 shell 的环境带不出来）
+
+{ cd /tmp; echo "花括号里: $PWD"; }        # 当前 shell 执行，目录真的变了
+```
+
+| 写法 | 在哪个 shell 执行 | 环境变量/目录变化 | 注意 |
+| --- | --- | --- | --- |
+| `( cmd )` | 子 shell（新进程） | 不影响当前 shell | 适合临时 `cd`、临时改环境；子 shell 会继承当前变量 |
+| `{ cmd; }` | 当前 shell | 会保留 | `{` 后要有空格，`}` 前要有分号/换行；`{`、`}` 是保留字 |
+| `bash -c 'cmd'` | 新的 bash 进程 | 不影响当前 shell | 常用于 `su -c`、`sudo -u x bash -c`、`xargs -I{} bash -c` |
+
+```bash
+bash -c 'echo "0=$0 1=$1"' _ a b       # 0=_ 1=a b；第一个参数是 $0
+sudo -u deploy bash -c 'cd /srv/app && ./run.sh'
+# 注意：bash -c 的字符串在“外层”先被双引号展开；要避免这点就用单引号
+```
+
+- **`eval`** 让 shell 再解析一次字符串（相当于多过一遍引号/变量展开）。常见于 `eval "$(ssh-agent -s)"`、`eval "$(direnv export bash)"` 这类“让命令输出 shell 语法”的场景；
+- 不要对不可信输入用 `eval`（命令注入）；能用数组/函数就别用 eval：`args=(a "b c"); cmd "${args[@]}"`；
+- `exec cmd`：用新命令替换当前 shell 进程（之后不再是原来的 shell）；`exec >app.log 2>&1`：当前 shell 后续输出全部重定向到文件；
+- `command cmd` 强制忽略同名函数/alias 去执行外部命令；`builtin cd` 执行 shell 内建；
+- 写脚本时 `set -euo pipefail` 的行为见 [Bash 脚本基础](/linux/bash-scripting.html)。
+
+## 10. 效率与交互小技巧
+
+- `!$` 上一条命令的最后一个参数，`!!` 上一条命令，`!nginx` 最近一条以 nginx 开头的历史命令；`Ctrl+R` 反向搜索历史，`Ctrl+G` 取消；
+- `Alt+.`（或 `Esc .`）插入上一条命令的最后一个参数；`cd -` 回到上一个目录；
+- `Tab` 补全；`Tab Tab` 列出候选；`Ctrl+X Ctrl+E` 在编辑器里编辑当前长命令；
+- `history | grep ssh`、`fc -l -10`；
+- `alias ll='ls -lah'` 只对交互 shell 有效；写进 `~/.bashrc` 持久化；脚本里不要依赖 alias（默认不展开）；
+- 更现代的工具：`fzf`（模糊搜索）、`ripgrep`、`fd`、`bat`、`zoxide`、`tldr`，见 [开发环境与常用工具](/linux/dev-env.html)；
+- `watch -n 2 'ss -ltn'`、`timeout 5 curl ...`、`time cmd` 见 [常用命令速查](/linux/commands.html)。
+
+> 相关：[常用命令速查](/linux/commands.html)（忘了命令先翻这里）、[Bash 脚本基础](/linux/bash-scripting.html)（把命令组织成脚本）、[查找与文本处理](/linux/find-text.html)、[Linux 权限系统](/linux/permissions.html)、[SSH 与远程操作](/linux/ssh.html)、[Vim 速查](/linux/vim.html)、[开发环境与常用工具](/linux/dev-env.html)。

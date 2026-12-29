@@ -128,4 +128,111 @@ for f in *.txt; do [ -e "$f" ] || continue; echo mv -- "$f" "${f%.txt}.md"; done
 - `rg`（ripgrep）比 grep 快很多，`fd` 类似 find，可优先用；
 - 复杂逻辑交给 [Bash 脚本](/linux/bash-scripting.html) 或 `python3 -c`/脚本文件，别硬堆管道。
 
-> 相关：[Bash 脚本基础](/linux/bash-scripting.html)（把管道写进脚本）、[正则表达式](/foundation/regex.html)、[压缩与归档](/linux/compress.html)、[进程与端口](/linux/process-ports.html)、[Linux 权限系统](/linux/permissions.html)（`sudo` 与文件读写权限）。
+## 文件比较：diff / patch / comm
+
+```bash
+diff a.txt b.txt                  # 普通输出（c 改、a 增、d 删）
+diff -u old.conf new.conf         # 统一格式（带上下文，能直接给 patch 用）
+diff -ruN dir-old dir-new         # 递归比较目录，缺的文件当空
+diff -rq dir-old dir-new          # 只报告哪些文件不同
+diff -y a b                       # 并排显示（sdiff 更宽）
+diff -w a b                       # 忽略空白差异
+diff -i a b                       # 忽略大小写
+cmp a b                           # 二进制比较，报第一个不同字节
+git diff --no-index a.txt b.txt   # 临时用 git 的彩色 diff
+```
+
+```bash
+# 生成补丁 → 预演 → 应用 → 回滚
+diff -u old.conf new.conf > change.patch
+patch --dry-run -p1 < change.patch    # 只预演，不改文件
+patch -p1 < change.patch              # 应用（-p1 去掉路径里的第一层）
+patch -R -p1 < change.patch           # 反向撤销
+```
+
+- 补丁头常见 `--- a/nginx.conf` / `+++ b/nginx.conf`，`-p1` 就是去掉 `a/`、`b/` 这一层；`git diff` 的输出也能这样用；
+- 打补丁报 `Hunk #1 FAILED`：目标文件已改过/版本不对；先看 `.rej` 文件，别硬套；
+- `comm` 比较两个**已排序**文件：`comm a b` 三列分别是只在 a、只在 b、两边都有；`comm -23 a b` 只在 a、`comm -13` 只在 b、`comm -12` 交集。配合 `sort -u` 和进程替换：
+
+```bash
+comm -23 <(sort -u a.txt) <(sort -u b.txt)   # 在 a 不在 b 的行
+```
+
+- `sort a | uniq`（或 `sort -u`）去重；`sort -t:` `-k3` 按字段排序；`paste a b` 左右合并两文件；`join -t:` 按公共字段连接（两边都要先按该字段排序）；
+- 大文件比较先 `md5sum`/`sha256sum` 看是否相同，再决定要不要 diff。
+
+## 编码与换行：iconv / dos2unix / locale
+
+```bash
+file -i file.txt                 # charset：utf-8 / us-ascii / iso-8859-1
+file -bi file.txt                # 只输出 MIME 类型与字符集
+cat -A file.txt | head -3        # 行尾显示为 $；CRLF 显示 ^M$；Tab 显示 ^I
+head -c 3 file.txt | od -An -tx1 # UTF-8 BOM 是 ef bb bf
+```
+
+| 问题 | 表现 | 处理 |
+| --- | --- | --- |
+| Windows 换行 CRLF（`\r\n`） | 脚本报 `bash^M: command not found`、`\r` 出现在输出里 | `dos2unix file` 或 `sed -i 's/\r$//' file`（GNU sed） |
+| UTF-8 BOM | 第一行多出不可见字符；shebang/配置键失效 | `sed -i '1s/^\xEF\xBB\xBF//' file`（确认是文本文件，先备份） |
+| GBK/GB18030 → UTF-8 | 中文乱码 | `iconv -f GB18030 -t UTF-8 old.txt -o new.txt`，再 `file -i new.txt` 验证 |
+| 不知道原编码 | `file -i` 只能猜 | 用浏览器/VS Code 打开看状态栏编码；或 `uchardet file`（`apt install uchardet`） |
+| 终端显示乱码但文件没事 | 终端 locale 不对 | `echo $LANG $LC_ALL`、`locale`；设 `LANG=zh_CN.UTF-8` 或 `C.UTF-8` |
+
+```bash
+# 批量转换行（先备份，或确认在 git 里可回滚）
+dos2unix *.sh
+unix2dos note.txt
+# 没有 dos2unix 时：
+sed -i 's/\r$//' *.sh
+
+# 编码转换（GB18030 覆盖 GBK；不要对二进制文件用 iconv）
+iconv -f GB18030 -t UTF-8 old.txt > new.txt
+iconv -l | grep -i '^GB'        # 支持的编码名
+
+# locale：脚本/排序/日志
+locale                           # 当前生效的 LANG/LC_*
+locale -a | grep -i zh           # 已生成的 locale
+localectl list-locales           # systemd 系统看可用 locale
+sudo locale-gen zh_CN.UTF-8      # Debian/Ubuntu 生成（RHEL 用 localedef）
+LANG=C.UTF-8 sort file           # 临时指定；C 按字节排序，结果最稳定
+LC_ALL=C date                   # 强制英文输出，脚本解析用
+```
+
+- **脚本里**为了输出稳定，常设 `export LC_ALL=C`（或至少对 `sort` 加 `LC_ALL=C`）；中文日期/月份名会随 locale 变化；
+- UTF-8 与 ASCII 兼容；`LANG=C` 时中文可能显示成 `?`，建议用 `C.UTF-8`；
+- Git 仓库跨平台：换行规则用 `.gitattributes`（`* text=auto`、`*.sh text eol=lf`）统一，别靠每个人手动转；
+- **不要对二进制文件**（图片、压缩包、可执行文件）做换行/编码转换；`grep -I`、`file -i` 先确认。
+
+## 批量重命名与批处理
+
+原则：**先打印、再执行；文件名带空格/换行时用引号与 `-print0`/`xargs -0`**。
+
+```bash
+# 1) 用循环 + 参数展开：把 .txt 改成 .md（先预览）
+for f in *.txt; do printf '%s -> %s\n' "$f" "${f%.txt}.md"; done
+for f in *.txt; do mv -- "$f" "${f%.txt}.md"; done
+
+# 2) 批量加前缀 / 去空格（只针对当前目录普通文件）
+for f in *.log; do mv -- "$f" "old-$f"; done
+for f in *.jpg; do mv -- "$f" "${f// /_}"; done   # 空格换成下划线
+
+# 3) rename 命令（注意发行版实现不同！）
+rename --version                  # Debian/Ubuntu 是 perl 版；util-linux 版语法完全不同
+rename -n 's/\.txt$/_bak.txt/' *.txt   # perl 版：-n 预览
+rename 's/\.txt$/_bak.txt/' *.txt      # 确认后执行
+```
+
+```bash
+# 递归批处理：find 的输出用 \0 分隔，交给 xargs -0 / while read -d ''
+find . -type f -name '*.log' -print0 | xargs -0 gzip -9
+find . -type f -name '*.tmp' -print0 | xargs -0 -r rm --
+# 批量压缩整个目录并保留路径：tar -czf logs.tgz --files-from=...
+find /var/log -type f -name '*.log' -print0 | tar -czf logs.tgz --null --files-from=-
+```
+
+- `xargs -0 -r`：`-r` 在没有输入时不执行命令（避免空跑的 `rm`/`chmod`）；
+- 文件名可能以 `-` 开头时用 `--` 终止选项；目录名带空格时循环里要加引号；
+- 千万级文件用 `find -exec ... +` 或 `xargs` 分批，别用 `for f in $(cat list)`（按空白分词，会拆碎文件名）；
+- 一次改动大范围文件前先 `git status`/备份；`rm` 等破坏性操作先用 `-print` 或 `echo` 预览。
+
+> 相关：[Bash 脚本基础](/linux/bash-scripting.html)（把管道写进脚本、`set -euo pipefail`）、[正则表达式](/foundation/regex.html)、[压缩与归档](/linux/compress.html)、[进程与端口](/linux/process-ports.html)、[Linux 权限系统](/linux/permissions.html)（`sudo` 与文件读写权限）、[字符编码](/foundation/character-set.html)、[常用命令速查](/linux/commands.html)。
