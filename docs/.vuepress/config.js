@@ -11,7 +11,7 @@ export default defineUserConfig({
   lang: 'zh-CN',
 
   title: "Demilich' docs",
-  description: '全栈开发笔记：基础、语言、数据库、运维部署与常用工具',
+  description: '全栈开发笔记：Linux、基础、语言、数据库、运维部署与常用工具',
   base: '/',
 
   theme: defaultTheme({

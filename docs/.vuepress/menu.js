@@ -8,6 +8,11 @@ export const navbar = [
     "link": "/"
   },
   {
+    "text": "Linux",
+    "link": "/linux/",
+    "activeMatch": "^/linux/"
+  },
+  {
     "text": "基础",
     "link": "/foundation/",
     "activeMatch": "^/foundation/"
@@ -35,6 +40,54 @@ export const navbar = [
 ]
 
 export const sidebar = {
+  "/linux/": [
+    {
+      "text": "Linux 基础",
+      "children": [
+        {
+          "text": "概览",
+          "link": "/linux/"
+        },
+        {
+          "text": "目录结构（FHS）",
+          "link": "/linux/filesystem.html"
+        },
+        {
+          "text": "Linux 权限系统",
+          "link": "/linux/permissions.html"
+        },
+        {
+          "text": "软件包管理（apt / yum）",
+          "link": "/linux/package-management.html"
+        },
+        {
+          "text": "时间与时区",
+          "link": "/linux/time.html"
+        }
+      ]
+    },
+    {
+      "text": "常用操作",
+      "children": [
+        {
+          "text": "查找文件与文本",
+          "link": "/linux/find-text.html"
+        },
+        {
+          "text": "进程与端口",
+          "link": "/linux/process-ports.html"
+        },
+        {
+          "text": "压缩与归档",
+          "link": "/linux/compress.html"
+        },
+        {
+          "text": "磁盘与文件清理",
+          "link": "/linux/disk-cleanup.html"
+        }
+      ]
+    }
+  ],
   "/foundation/": [
     {
       "text": "基础知识",
@@ -42,18 +95,6 @@ export const sidebar = {
         {
           "text": "概览",
           "link": "/foundation/"
-        },
-        {
-          "text": "Linux 系统",
-          "link": "/foundation/linux.html"
-        },
-        {
-          "text": "Linux 权限系统",
-          "link": "/foundation/permissions.html"
-        },
-        {
-          "text": "软件包管理（apt / yum）",
-          "link": "/foundation/package-management.html"
         },
         {
           "text": "字符编码",

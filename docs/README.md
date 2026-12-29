@@ -5,15 +5,18 @@ heroText: Demilich' docs
 tagline: 全栈开发笔记 —— 命令、配置、踩坑记录
 heroImage: /images/hero.jpg
 actions:
-  - text: 从基础开始
-    link: /foundation/
+  - text: 从 Linux 开始
+    link: /linux/
     type: primary
   - text: 运维部署
     link: /ops/
     type: secondary
 features:
+  - title: Linux
+    details: 目录结构、权限系统、软件包管理、时间/查找/进程/压缩/磁盘清理，含 Docker 权限实验
+    link: /linux/
   - title: 基础
-    details: Linux 目录结构与常用命令、字符编码、正则表达式
+    details: 字符编码、正则表达式、USB 接口、开源许可证
     link: /foundation/
   - title: 开发
     details: Go、汇编、MySQL 8.4 / 8.0 与人大金仓 KingbaseES

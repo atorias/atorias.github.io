@@ -159,7 +159,7 @@ sudo chmod -R 2775 /var/www/august
 - 组 `nginx` → worker 进程能读；
 - `2775` 的 setgid 位让新上传的文件自动继承 `nginx` 组。
 
-> 权限原理（r/w/x、setgid、umask、ACL）和 nginx 403 的排查步骤见 [Linux 权限系统](/foundation/permissions.html)。
+> 权限原理（r/w/x、setgid、umask、ACL）和 nginx 403 的排查步骤见 [Linux 权限系统](/linux/permissions.html)。
 
 后端二进制放 `/opt/<app>/bin`，由 systemd 以 `www-data` 或专用用户运行，完整流程见 [Vue + Go 同域名部署](/ops/deploy/vue-go.html)。
 

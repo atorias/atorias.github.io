@@ -1,23 +1,10 @@
 # 基础知识
 
-操作系统怎么组织文件、字符怎么变成字节、命令怎么写、工具怎么配。这部分内容不常变，但每次都要查。
+通用基础知识：字符怎么变成字节、命令怎么写（正则）、接口与许可证速查。这部分内容不常变，但每次都要查。
+
+> Linux 相关（目录结构、权限系统、软件包管理、时间/查找/进程/压缩/磁盘清理）已经独立到 [Linux](/linux/) 分区。
 
 <div class="card-grid">
-
-<a class="card" href="/foundation/linux.html">
-  <h3>Linux 系统</h3>
-  <p>目录结构（FHS 分组速查）、时间同步、文件与进程排查、压缩、磁盘清理</p>
-</a>
-
-<a class="card" href="/foundation/package-management.html">
-  <h3>软件包管理（apt / yum）</h3>
-  <p>源配置、apt 与 dnf/yum 命令对照、本地 deb/rpm、GPG 排错</p>
-</a>
-
-<a class="card" href="/foundation/permissions.html">
-  <h3>Linux 权限系统</h3>
-  <p>用户/组、rwx、setuid/setgid、umask、ACL、sudo，nginx /var/www、MySQL 实战与 Docker 测试环境</p>
-</a>
 
 <a class="card" href="/foundation/character-set.html">
   <h3>字符编码</h3>
@@ -43,8 +30,6 @@
 
 ## 阅读建议
 
-- 刚接触 Linux：先看 [Linux 系统](/foundation/linux.html)，重点是把 `/etc`、`/proc`、`/var` 三块弄清楚。
-- 遇到 `Permission denied`、sudo 不会配、nginx 403、MySQL 起不来：看 [Linux 权限系统](/foundation/permissions.html)，按「排错五步法」走一遍。
-- 装软件、换源、卸载不干净、GPG 报错：看 [软件包管理](/foundation/package-management.html)。
 - 遇到过乱码、`utf8mb4`、Excel 导出的 CSV 编码问题：看 [字符编码](/foundation/character-set.html)。
 - 写 `grep` / `find` / Nginx `location` 卡住：看 [正则表达式](/foundation/regex.html)。
+- Linux 的目录结构、权限、软件包与常用命令：去独立的 [Linux](/linux/) 分区（[目录结构（FHS）](/linux/filesystem.html)、[权限系统](/linux/permissions.html)、[软件包管理](/linux/package-management.html) 等）。

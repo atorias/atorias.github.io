@@ -1103,8 +1103,9 @@ ps -eo pid,user,group,args -C nginx; ps -o user,group,args -C mysqld
 
 ## 16. 相关阅读
 
-- [Linux 系统](/foundation/linux.html)：目录结构（FHS）、进程与端口、`/proc/<pid>/` 下能看什么
-- [软件包管理（apt / yum）](/foundation/package-management.html)：装 `acl`、Nginx/MySQL 的官方源
+- [目录结构（FHS）](/linux/filesystem.html)：`/etc`、`/proc`、`/var`、`/usr` 与各目录用途
+- [进程与端口](/linux/process-ports.html)：`/proc/<pid>/` 下能看什么、查运行中软件的路径
+- [软件包管理（apt / yum）](/linux/package-management.html)：装 `acl`、Nginx/MySQL 的官方源
 - [Nginx（APT 源）](/ops/linux/nginx-apt.html)：`/var/www` 部署目录与运行用户差异（`www-data` vs `nginx`）
 - [Vue + Go 同域名部署](/ops/deploy/vue-go.html)：`ubuntu:nginx` / `ubuntu:www-data` 的站点与后端目录权限、给 `/etc/nginx` 配 ACL
 - [MySQL 8.4 LTS on Ubuntu 24.04](/dev/database/mysql-8.4-ubuntu.html)：建库建用户、备份脚本与权限

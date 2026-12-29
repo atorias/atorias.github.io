@@ -129,7 +129,7 @@ sudo apt update
 ```markdown
 [链接文字](https://example.com)
 [带标题的链接](https://example.com "鼠标悬停显示")
-[站内相对链接](../foundation/linux.md)
+[站内相对链接](../linux/filesystem.md)
 [跳到本页某个标题](#代码)
 ```
 
