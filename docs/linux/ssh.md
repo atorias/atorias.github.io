@@ -107,4 +107,188 @@ tmux attach -t work        # 重新接入
 | 连接空闲一会儿就断 | NAT / 防火墙超时 → config 里 `ServerAliveInterval 60` |
 | `scp` 远端路径带空格 | 引号 + 转义：`scp user@host:'/tmp/my file.txt' ./`；或改用 `rsync` / `sftp` |
 
-> 相关：[SSH 加固与动态 IP 白名单](/ops/security/ssh-hardening.html)（关密码登录、改端口、IP 白名单）、[Linux 权限系统](/linux/permissions.html)（密钥文件权限、用户与 `nologin`）、[网络基础与排查](/linux/network.html)、[定时任务](/linux/cron.html)。
+## 7. ssh-agent 与多密钥管理
+
+```bash
+eval "$(ssh-agent -s)"                 # 启动 agent（输出是 shell 代码，所以用 eval）
+ssh-add ~/.ssh/id_ed25519              # 加入 agent；有 passphrase 时输入一次
+ssh-add -l                             # 已加载的密钥
+ssh-add -t 3600 ~/.ssh/id_ed25519      # 1 小时后自动过期（秒/时间格式）
+ssh-add -D                             # 清空 agent
+ssh-add -k ~/.ssh/id_ed25519           # macOS 可存 keychain（Linux 不需要）
+```
+
+- 给密钥设 passphrase：`ssh-keygen -p -f ~/.ssh/id_ed25519`；agent 记住后不用每次输；**不要把无口令私钥当唯一保护**；
+- 多密钥/多账号（如个人 GitHub + 公司 GitLab）：
+
+```sshconfig
+Host github-me
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/id_ed25519_me
+    IdentitiesOnly yes
+
+Host gitlab-work
+    HostName gitlab.example.com
+    User git
+    IdentityFile ~/.ssh/id_ed25519_work
+    IdentitiesOnly yes
+```
+
+  克隆时用别名：`git@github-me:me/repo.git`（`HostName` 仍是 github.com，只是 SSH 别名）；`IdentitiesOnly yes` 只试指定密钥，避免把别的 key 递给服务器；
+- `ForwardAgent yes`（`ssh -A`）把本机 agent 带到远端，方便在跳板/目标机上 git 拉取；**只对可信主机用**——远端 root 可以借你的 agent 登录其他机器；更安全的替代是 `ProxyJump` 或把 deploy key 放目标机；
+- `~/.ssh` 权限：目录 700、私钥 600、config 600、authorized_keys 600；权限不对 ssh 会直接拒绝（`UNPROTECTED PRIVATE KEY FILE`），见 [Linux 权限系统](/linux/permissions.html)；
+- Windows 的 `ssh-agent` 服务可用：管理员 PowerShell `Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent`，再 `ssh-add`。
+
+## 8. 跳板机与 ProxyJump
+
+```bash
+# 经跳板机登录内网主机（-J 等价于 ProxyJump）
+ssh -J <你>@<跳板机IP> <你>@<内网主机IP>
+# 多级跳板
+ssh -J <你>@<跳板1>,<你>@<跳板2> <你>@<内网主机IP>
+# 跳板机端口不是 22
+ssh -J <你>@<跳板机IP>:2222 <你>@<内网主机IP>
+```
+
+```sshconfig
+Host jump
+    HostName <跳板机IP>
+    User <你>
+    Port 22
+    IdentityFile ~/.ssh/id_ed25519
+
+Host internal-app
+    HostName <内网主机IP>
+    User deploy
+    IdentityFile ~/.ssh/id_ed25519
+    ProxyJump jump
+```
+
+- `ssh internal-app`、`scp file internal-app:/tmp/`、`rsync`、VS Code Remote-SSH 都能用这个别名，无需手工开隧道；
+- 旧写法 `ProxyCommand ssh -W %h:%p jump`（不支持 `-W` 的环境用 `ssh -q jump nc %h %p`）；现在优先 `ProxyJump`；
+- 跳板机只做转发：它必须能连到内网目标，并允许你的账号登录；`-J` 时认证会让你分别输入跳板与目标的口令/密钥；
+- **安全**：跳板机是最小权限、只做跳转的堡垒（`AllowUsers`、禁 root、记录审计、及时打补丁）；目标机只允许来自跳板机的 SSH；关闭 agent forwarding；`sshd` 的 `AllowTcpForwarding`/`PermitOpen` 可按需限制转发范围。
+
+## 9. 连接复用：ControlMaster
+
+```bash
+mkdir -p ~/.ssh/cm
+```
+
+```sshconfig
+Host *
+    ControlMaster auto
+    ControlPath ~/.ssh/cm/%r@%h:%p
+    ControlPersist 10m
+```
+
+```bash
+ssh -O check prod                # 检查主连接
+ssh -O exit prod                 # 关闭主连接
+```
+
+- 首次 `ssh prod` 建立主连接，后续 `scp`/`rsync`/`git` 复用同一 TCP 连接，省握手时间（批量拉文件/跑多次 ssh）；
+- **Windows 原生 OpenSSH 客户端对 ControlMaster 支持不好**（通常不可用）；WSL 里的 ssh 可用；
+- `ControlPersist 10m` 表示主连接空闲 10 分钟才关闭；`ControlPath` 过长可能报 `unix_listener: path too long`，用 `%C`（哈希）或短目录；
+- 连接复用是加速/复用，不是并行传输；`rsync`/`scp` 仍然单连接传输；跳板机复用同样适用。
+
+## 10. 远程开发：VS Code Remote-SSH 与 JetBrains Gateway
+
+**VS Code Remote-SSH：**
+
+1. 本机装 VS Code 与 `Remote - SSH` 扩展；
+2. 本机 `~/.ssh/config` 配好 Host 别名（可直接被扩展读取）；
+3. VS Code 左下角「打开远程窗口」→ 选主机；或在终端 `code --remote ssh-remote+prod /srv/app`；
+4. 扩展会在远端安装/启动 VS Code Server（`~/.vscode-server`），需要远端有 shell、足够权限/空间，以及能访问下载源的网络；连接失败看 `Remote-SSH: Show Log`；
+5. 终端、调试、端口转发都在 VS Code 里用；扩展装远端（不是本机），语言工具链（Go/Node/Python）装在远端；
+6. 远端 CPU 架构（x86_64/aarch64）/glibc 版本与 Server 下载包需匹配；老系统可能需设置 `remote.SSH.useLocalServer` 或手工下载。
+
+**JetBrains Gateway：** 本机装 Gateway（或从 IDEA/PyCharm/GoLand 启动远程开发），通过 SSH 连接远端，远端下载 IDE 后端（或提前部署），本机只做界面；需要远端内存/磁盘足够、能联网下载后端；许可证与本地 IDE 相同；适合大型项目、本机资源有限时。
+
+**tmux + Vim/Neovim：** 本机 ssh 进远端 tmux，再在会话里用 Vim；断线重连 `tmux attach`，不依赖远端 IDE 服务，最稳；但补全/调试体验不如 IDE。三者怎么选见 [开发环境与常用工具](/linux/dev-env.html)。
+
+- 远程开发要用的端口（SSH 22 等）由网络/防火墙放行；**不要为了远程 IDE 把 8080/3000 等业务端口暴露公网**；
+- 远端 IDE 会跑在用户权限下，项目目录/缓存目录权限要正确；团队机器上注意别把 `.vscode-server`/构建缓存写满磁盘（`du -sh ~/.vscode-server`）；
+- 断线后远端 `code`/IDE 后端可能继续占资源：看 `ps -u <你>`、必要时结束/清理。
+
+## 11. Mosh 与其他远程工具
+
+```bash
+sudo apt install mosh            # 服务端和客户端都要装；RHEL: dnf install mosh
+mosh <你>@<服务器IP>              # 首次经 SSH 登录后切到 UDP 会话
+mosh --ssh="ssh -p 2222" <你>@<服务器IP>
+mosh --ssh="ssh -J jump" <你>@<内网主机IP>
+```
+
+- Mosh 适合高延迟/会断线的移动网络：断线自动重连、输入本地回显、漫游换网络；它依赖 SSH 认证，但会话走 UDP（通常 60000–61000，防火墙/安全组要放行 UDP 范围或按文档限定）；
+- Mosh 不传文件（配合 `scp`/`rsync`）；不保留滚动回看/某些终端特性；服务端未装时会回退/报错；
+- 其它：`Teleport`/`Teleconsole`、`Chrome Remote Desktop`、`RustDesk`、`tmate`（临时共享会话）、`guacamole`（网页 SSH/RDP）；按需评估安全与合规，不要随意暴露管理入口；
+- 无论哪种工具，**服务器侧仍要按 SSH 加固**；Mosh 不能替代 sshd 的安全配置。
+
+## 12. 主机指纹与 known_hosts
+
+```bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub    # 在服务器上查看并核对指纹
+ssh-keygen -F <服务器IP>                             # 查 known_hosts 里的记录
+ssh-keygen -R <服务器IP>                             # 删除旧记录（重装系统/换 IP 后）
+ssh-keyscan -t ed25519 <服务器IP>                    # 获取主机公钥（首次可用来预装；无法防中间人）
+```
+
+- 首次连接提示 `Are you sure you want to continue connecting`：对比云控制台/管理员提供的指纹再输 `yes`；
+- `REMOTE HOST IDENTIFICATION HAS CHANGED`：**先确认是否真的重装/换机**；无变更可能是 MITM/端口转发到别的机器，不要直接删 known_hosts 了事；确认后用 `ssh-keygen -R` 删除旧记录再连；
+- 自动化：`ssh -o StrictHostKeyChecking=accept-new`（只接受新主机，已变更仍拒绝）；`StrictHostKeyChecking=no` 不安全，偶尔测试用也别长期；
+- `known_hosts` 可记录哈希主机名（默认 HashKnownHosts），不能直接 grep，`ssh-keygen -F` 查；团队可用 `@cert-authority` 信任 CA；
+- 服务器换密钥后要更新所有客户端的 known_hosts；云主机重装/换 IP 同理会触发变更提示。
+
+## 13. SSH CA / 证书登录（进阶）
+
+适合机器多、要集中授权的环境：由 CA 给主机/用户密钥签名，服务器只信任 CA 公钥，不用每台机维护 authorized_keys。
+
+```bash
+# 1) 建 CA（私钥离线保管！）
+ssh-keygen -t ed25519 -f ca -C "ssh-ca"
+# 2) 给用户公钥签证书（principals = 登录用户名）
+ssh-keygen -s ca -I "deploy@2026" -n deploy -V +52w ~/.ssh/id_ed25519.pub
+# 生成 ~/.ssh/id_ed25519-cert.pub；服务器 sshd_config：
+#   TrustedUserCAKeys /etc/ssh/ca.pub
+# 3) 给主机密钥签证书（客户端用 @cert-authority 验证主机）
+ssh-keygen -s ca -I "host:web1" -h -n web1.example.com,192.168.0.10 -V +52w /etc/ssh/ssh_host_ed25519_key.pub
+# 客户端 known_hosts：@cert-authority *.example.com ssh-ed25519 AAAA...（CA 公钥）
+```
+
+- 用户证书的 `-n` principals 必须包含登录用户名；`-V` 设有效期；`ssh-keygen -L -f cert.pub` 查看证书字段；
+- 主机证书放在 `/etc/ssh/ssh_host_ed25519_key-cert.pub`，`sshd_config` 的 `HostCertificate` 指定；客户端用 `@cert-authority`（或 `HostCertificate` 配 known_hosts）；
+- 吊销：CA 生成 KRL（`ssh-keygen -k -f revoke.krl -s ca <被吊销公钥>`），`RevokedKeys /etc/ssh/revoke.krl`；CA 私钥泄露必须全部更换；
+- 小团队用 `authorized_keys` + 配置管理就够；证书适合大规模/短生命周期（结合 Vault/Teleport 等）；
+- CA 私钥绝不能放服务器上；`ssh-keygen -s` 时需要 CA 私钥，签完移除/离线保管。
+
+## 14. 非交互 SSH 与脚本中的 ssh
+
+```bash
+ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new \
+  -i ~/.ssh/id_ed25519 deploy@<服务器IP> 'hostname; uptime'
+# -n 不读 stdin；-T 不分配 tty（需要 tty 的 sudo/交互程序用 -t）
+ssh -T -o BatchMode=yes deploy@host 'systemctl is-active nginx'
+ssh -t deploy@host 'sudo systemctl restart nginx'   # sudo 需要密码/tty 时
+```
+
+- `BatchMode=yes`：禁用密码/口令交互，只用密钥/agent，适合脚本（不会卡在输入密码）；`ConnectTimeout` 防卡死；
+- 退出码是远程命令的退出码；`set -e` 下失败会退出，需要容忍就 `if ssh ...; then ...`；stderr 与 stdout 分开处理；
+- 循环批量执行要加超时/并发控制（`xargs -P` 或后台 + wait），并给每次输出加主机名前缀避免混淆；
+- **不要用 `sshpass`/把密码写进脚本**；需要在脚本里登录就配密钥（可限制 `authorized_keys` 的 `from=`、`command=`、`restrict`）；
+- 远程 `sudo` 无密码时在 sudoers 精确授权（见 [权限系统](/linux/permissions.html)）；别把整个脚本用 root 跑；
+- Windows 上 `ssh` 自带 OpenSSH 客户端；计划任务/CI 里用专用部署密钥（单独账号、最小权限、可吊销）；
+- `authorized_keys` 选项示例：`from="192.168.0.0/24",command="/usr/local/bin/backup.sh",restrict ssh-ed25519 AAAA... <你的公钥>`（强制命令/限制来源/关闭转发等，写前先在测试机验证）。
+
+## 15. 常见 SSH 加固（速览，详细见 ops 文档）
+
+- 关密码登录：`PasswordAuthentication no`、`KbdInteractiveAuthentication no`（旧版 `ChallengeResponseAuthentication no`）；注意 `/etc/ssh/sshd_config.d/50-cloud-init.conf` 可能覆盖；
+- `PermitRootLogin no` 或 `prohibit-password`；用普通用户 + sudo；
+- `AllowUsers`/`AllowGroups` 白名单；不用默认用户（如 `ubuntu`）长期登录；
+- 改端口只是降噪音，不是安全边界；限制来源 IP/安全组更有效；动态 IP 白名单见 [SSH 加固与动态 IP 白名单](/ops/security/ssh-hardening.html)；
+- `sshd -t` 校验后再 `reload`，**保留当前会话并新开窗口验证**；改坏被锁需云控制台/救援；
+- `fail2ban`、登录告警、`nftables`/安全组限源、定期审计 `authorized_keys`/`sshd_config` 变更；
+- 定期更新 OpenSSH，注意 `ssh-rsa`（SHA-1）被弃用/禁用带来的老客户端兼容问题，及时升级客户端/改用 ed25519/rsa-sha2。
+
+> 相关：[SSH 加固与动态 IP 白名单](/ops/security/ssh-hardening.html)（关密码登录、改端口、IP 白名单）、[Linux 权限系统](/linux/permissions.html)（密钥文件权限、用户与 `nologin`）、[网络基础与排查](/linux/network.html)、[定时任务](/linux/cron.html)、[开发环境与常用工具](/linux/dev-env.html)（远程开发/VS Code）、[安全加固与审计](/linux/security.html)。
