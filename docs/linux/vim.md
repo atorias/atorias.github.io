@@ -107,4 +107,69 @@ sudoedit /etc/nginx/nginx.conf    # 推荐：用你的编辑器改，root 写回
 - `:wq` 提示 `E212: Can't open file for writing` → 权限不够（用 `sudoedit` 或检查目录权限，见 [权限系统](/linux/permissions.html)）；
 - 文件被其他程序改过提示 `WARNING: The file has been changed since reading it`：`:e!` 重新读或 `:w!` 覆盖（确认内容）。
 
-> 相关：[Shell 与命令行基础](/linux/shell.html)（命令行快捷键）、[Linux 权限系统](/linux/permissions.html)（`sudoedit`、文件属主）、[SSH 与远程操作](/linux/ssh.html)（tmux + vim 远程开发）。
+## 7. Vim 插件与 LSP（入门了解）
+
+Vim 8+ 自带包管理（`:help packages`）：把插件放 `~/.vim/pack/<名字>/start/` 下重启即加载；`opt/` 里的需要用 `packadd` 手动加载。想省事可用插件管理器（vim-plug 安装脚本从官方仓库获取）：
+
+```vim
+" ~/.vimrc 里
+call plug#begin('~/.vim/plugged')
+Plug 'tpope/vim-surround'        " 快速改括号/引号
+Plug 'tpope/vim-commentary'      " gcc 注释行
+Plug 'preservim/nerdtree'        " 文件树
+Plug 'ctrlpvim/ctrlp.vim'        " 模糊找文件
+call plug#end()
+```
+
+```vim
+:PlugInstall        " 安装插件（装完重启 vim）
+```
+
+- **服务器上少装插件**：配置越少，越不会在不熟悉的机器上出问题；
+- **LSP（Language Server Protocol）**：让编辑器有补全、跳转、诊断；Vim/Neovim 常用 `coc.nvim`（Node 依赖）或 Neovim 内置 `vim.lsp`；语法检查可用 ALE；
+- 配置版本化：`.vimrc` 放 dotfiles 仓库，见 [开发环境与常用工具](/linux/dev-env.html)。
+
+## 8. Nano 常用操作（服务器上比 Vim 友好）
+
+Nano 直接打字即可，所有操作靠 `Ctrl` 组合键，底部两行自带提示（`^` 表示 Ctrl）。打开：
+
+```bash
+nano /etc/hosts             # 普通编辑
+nano +20 /etc/nginx/nginx.conf   # 定位到第 20 行
+nano -w file                # 不自动换行（长行/配置更安全）
+sudoedit /etc/nginx/nginx.conf   # 推荐：root 权限写入，不留 root 属主的问题
+```
+
+| 按键 | 作用 |
+| --- | --- |
+| `Ctrl+O` | 保存（Write Out）——回车确认文件名 |
+| `Ctrl+X` | 退出；有未保存改动会问 `Y/N` |
+| `Ctrl+W` | 搜索；`Enter` 确认，`Alt+W` 下一个 |
+| `Ctrl+\` | 替换（Search & Replace）；`Alt+R` 替换全部 |
+| `Ctrl+K` / `Ctrl+U` | 剪切当前行 / 粘贴 |
+| `Ctrl+G` | 打开帮助（所有快捷键都在里面） |
+| `Ctrl+C` | 显示光标位置（行、列、字符数） |
+| `Alt+U` / `Alt+E` | 撤销 / 重做 |
+| `Alt+/` | 跳到指定行 |
+| `Alt+N` | 开关行号 |
+| `Ctrl+Shift+6` 或 `Alt+6` | 复制当前行（部分版本） |
+
+- 打开大文件或改配置时加 `-w`，避免自动折行误以为文件里真的换行；
+- 保存时提示 `Error writing ...: Permission denied`：用 `sudoedit` 或 `sudo nano`；别用 `> file` 重定向方式提权（那是 shell 在写）；
+- 最小 `~/.nanorc`：`set linenumbers`、`set autoindent`、`set tabsize 4`、`set tabstospaces`；
+
+## 9. 其他编辑器怎么选
+
+| 编辑器 | 适合 | 说明 |
+| --- | --- | --- |
+| **Vim / Neovim** | 服务器、远程、想练键盘流 | 几乎每台机器都有 `vi`；学习曲线陡，熟了效率高 |
+| **Nano** | 只是改几行配置、不想学 Vim | 默认快捷键提示，最省心 |
+| **micro** | 想要现代键位（Ctrl+S/C/V） | 单二进制，需自己装（`apt install micro` 或脚本）；服务器不一定有 |
+| **Helix** | 想用现代模态编辑器 | 自带 LSP，键位与 Vim 不同（先看 `hx --tutor`） |
+| **Emacs** | 深度定制、Lisp 生态 | 学习成本高；服务器上较少装 |
+| **VS Code Remote-SSH** | 远程项目、图形化调试 | 本机编辑、远端运行；见 [开发环境与常用工具](/linux/dev-env.html) |
+| **JetBrains Gateway** | JetBrains 全家桶远程开发 | 需要远端或本机配置 Gateway 与 IDE 后端 |
+
+> 远程编辑（VS Code Remote-SSH、JetBrains Gateway、tmux+vim）的对比与配置见 [开发环境与常用工具](/linux/dev-env.html)。
+
+> 相关：[Shell 与命令行基础](/linux/shell.html)（命令行快捷键）、[Linux 权限系统](/linux/permissions.html)（`sudoedit`、文件属主）、[SSH 与远程操作](/linux/ssh.html)（tmux + vim 远程开发）、[开发环境与常用工具](/linux/dev-env.html)、[常用命令速查](/linux/commands.html)。
