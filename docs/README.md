@@ -13,7 +13,7 @@ actions:
     type: secondary
 features:
   - title: Linux
-    details: Shell/脚本、目录结构、权限、软件包、文本处理、systemd、磁盘、网络、SSH、排错，含 Docker 权限实验
+    details: 38 页：安装、Shell/脚本、权限、软件包、systemd、存储、网络、SSH、服务、性能、案例、安全、备份、容器、内核、桌面
     link: /linux/
   - title: 基础
     details: 字符编码、正则表达式、USB 接口、开源许可证

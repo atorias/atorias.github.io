@@ -86,7 +86,7 @@ journalctl -u myapp -f
 - 应用日志优先写 stdout/stderr，交给 journald（`journalctl -u myapp -o json-pretty`）；日志文件自己轮转，或 `StandardOutput=append:/var/log/myapp.log`（systemd 240+）+ logrotate；
 - `EnvironmentFile=` 里写 `KEY=value`（不要 export）；变量在 `systemctl show -p Environment`/`systemctl cat` 可查（不要放密钥）；
 - `Restart=on-failure` 只做兜底，**不断重启说明程序有 bug**；配合 `StartLimitBurst`/`StartLimitIntervalSec` 防风暴，查 `systemctl show -p NRestarts`；
-- 安全加固（按需）：`ProtectSystem=full`（`/usr`、`/boot`、`/etc` 只读）、`ProtectHome=true`、`PrivateTmp=true`、`ReadWritePaths=` 白名单、`NoNewPrivileges=true`、`DynamicUser=true`（临时用户）；
+- 安全加固（按需）：`ProtectSystem=full`（`/usr`、`/boot`、`/efi` 只读；`strict` 还包括 `/etc`）、`ProtectHome=true`、`PrivateTmp=true`、`ReadWritePaths=` 白名单、`NoNewPrivileges=true`、`DynamicUser=true`（临时用户）；
 - `systemctl edit myapp` 的 drop-in 覆盖默认 unit 片段，比直接改包提供的 unit 好（升级不冲突）；
 - Go 程序建议编译为静态二进制（`CGO_ENABLED=0`），`ExecStart` 用绝对路径；需要 CGO/动态库时确认 `ldd` 依赖与 `LD_LIBRARY_PATH`。
 

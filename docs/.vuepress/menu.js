@@ -53,24 +53,24 @@ export const sidebar = {
           "link": "/linux/commands.html"
         },
         {
+          "text": "模板与速查",
+          "link": "/linux/templates.html"
+        },
+        {
+          "text": "Linux 是什么与发行版",
+          "link": "/linux/intro.html"
+        },
+        {
+          "text": "术语表",
+          "link": "/linux/glossary.html"
+        },
+        {
           "text": "目录结构（FHS）",
           "link": "/linux/filesystem.html"
         },
         {
           "text": "Shell 与命令行基础",
           "link": "/linux/shell.html"
-        },
-        {
-          "text": "Linux 权限系统",
-          "link": "/linux/permissions.html"
-        },
-        {
-          "text": "软件包管理（apt / yum）",
-          "link": "/linux/package-management.html"
-        },
-        {
-          "text": "编译、动态库与依赖",
-          "link": "/linux/compile.html"
         }
       ]
     },
@@ -90,45 +90,146 @@ export const sidebar = {
           "link": "/linux/time.html"
         },
         {
-          "text": "定时任务（cron）",
-          "link": "/linux/cron.html"
-        },
-        {
-          "text": "Vim 速查",
+          "text": "Vim / Nano 与编辑器",
           "link": "/linux/vim.html"
         }
       ]
     },
     {
-      "text": "系统与网络",
+      "text": "安装与软件",
       "children": [
         {
-          "text": "进程与端口",
+          "text": "安装、发行版与初始化",
+          "link": "/linux/install.html"
+        },
+        {
+          "text": "软件包管理",
+          "link": "/linux/package-management.html"
+        },
+        {
+          "text": "编译、动态库与依赖",
+          "link": "/linux/compile.html"
+        },
+        {
+          "text": "开发环境与常用工具",
+          "link": "/linux/dev-env.html"
+        }
+      ]
+    },
+    {
+      "text": "用户与系统",
+      "children": [
+        {
+          "text": "Linux 权限系统",
+          "link": "/linux/permissions.html"
+        },
+        {
+          "text": "进程、信号与资源",
           "link": "/linux/process-ports.html"
         },
         {
-          "text": "systemd 与系统启动",
+          "text": "systemd 与服务管理",
           "link": "/linux/systemd.html"
         },
         {
+          "text": "启动、内核与硬件",
+          "link": "/linux/boot-kernel.html"
+        },
+        {
+          "text": "Bash 脚本基础",
+          "link": "/linux/bash-scripting.html"
+        },
+        {
+          "text": "定时任务与自动化",
+          "link": "/linux/cron.html"
+        }
+      ]
+    },
+    {
+      "text": "磁盘与备份",
+      "children": [
+        {
           "text": "磁盘、分区与文件系统",
           "link": "/linux/filesystems.html"
+        },
+        {
+          "text": "高级存储与网络文件系统",
+          "link": "/linux/storage-advanced.html"
         },
         {
           "text": "磁盘与文件清理",
           "link": "/linux/disk-cleanup.html"
         },
         {
+          "text": "备份、恢复与灾难演练",
+          "link": "/linux/backup.html"
+        }
+      ]
+    },
+    {
+      "text": "网络与服务",
+      "children": [
+        {
           "text": "网络基础与排查",
           "link": "/linux/network.html"
+        },
+        {
+          "text": "网络配置、防火墙与代理",
+          "link": "/linux/network-config.html"
         },
         {
           "text": "SSH 与远程操作",
           "link": "/linux/ssh.html"
         },
         {
+          "text": "服务专题：Linux 系统侧",
+          "link": "/linux/services.html"
+        },
+        {
+          "text": "服务专题索引",
+          "link": "/linux/service-index.html"
+        },
+        {
+          "text": "容器与虚拟化",
+          "link": "/linux/containers.html"
+        }
+      ]
+    },
+    {
+      "text": "排错与性能",
+      "children": [
+        {
           "text": "日志与性能排错",
           "link": "/linux/logs-debug.html"
+        },
+        {
+          "text": "性能监控与调优",
+          "link": "/linux/performance.html"
+        },
+        {
+          "text": "故障案例库",
+          "link": "/linux/cases.html"
+        },
+        {
+          "text": "自测题与检查清单",
+          "link": "/linux/quiz.html"
+        }
+      ]
+    },
+    {
+      "text": "安全与进阶",
+      "children": [
+        {
+          "text": "安全加固与审计",
+          "link": "/linux/security.html"
+        },
+        {
+          "text": "内核与底层进阶",
+          "link": "/linux/kernel.html"
+        },
+        {
+          "text": "桌面 Linux",
+          "link": "/linux/desktop.html"
         }
       ]
     }
