@@ -16,7 +16,7 @@
 
 <a class="card" href="/foundation/permissions.html">
   <h3>Linux 权限系统</h3>
-  <p>用户/组、rwx、setuid/setgid、umask、ACL、sudo，nginx /var/www 与 MySQL 实战</p>
+  <p>用户/组、rwx、setuid/setgid、umask、ACL、sudo，nginx /var/www、MySQL 实战与 Docker 测试环境</p>
 </a>
 
 <a class="card" href="/foundation/character-set.html">

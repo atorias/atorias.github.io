@@ -2,7 +2,7 @@
 
 权限系统只回答三个问题：**谁**（进程以哪个用户、哪些组在跑）对**什么**（文件、目录、端口、进程）能做**什么**（读 r / 写 w / 执行或进入 x）。规则本身不复杂，麻烦的是把「普通用户 + sudo + nginx/www 目录 + mysql 服务账号 + 部署」拼在一起时，出问题不知道看哪一层。
 
-本文先建立模型，再把日常用户、nginx、MySQL 三个场景拆开实战，最后给排错方法和动手实验。
+本文先建立模型，再把日常用户、nginx、MySQL 三个场景拆开实战，最后给排错方法、Docker 测试环境和动手实验。
 
 > 环境：Ubuntu 24.04 / Debian 为主，RHEL 系差异单独标注。
 > 示例里 `ubuntu` 是你的登录用户、`deploy` 是部署账号、`alice`/`bob` 是普通用户，`<app>`、`<你的密码>`、`<服务器IP>`、`<你的域名>` 按实际替换。
@@ -824,9 +824,162 @@ sudo find /etc/cron.d /etc/cron.daily -type f -perm /022 -ls 2>/dev/null
 
 **Q：应用以 systemd 启动后写的文件属主是 root，应用自己反而读不了？** 服务 unit 里加了 `User=www-data` 吗？或者启动脚本是 root 跑的；确认运行用户并 `chown` 历史遗留文件。
 
-## 13. 附录：30 分钟动手实验（在**测试机或一次性容器**里做）
+## 13. 用 Docker 搭建权限测试环境（Windows / macOS 也能做）
 
-> 不要在生产的唯一登录机上乱建测试用户；用测试机/虚拟机/Docker 容器。以下假定有 `sudo`，且系统里有 `www-data`（没有就换成 nginx 用户）。
+权限实验最好在一次性环境里做：改坏了直接删容器重来，不影响自己的电脑。这一节用 Docker 搭三个东西：
+
+1. 一个装好 `sudo`、`acl`、`nginx` 的 Ubuntu 容器（做实验 1–6、在本机模拟 nginx 403）；
+2. 官方 `nginx:stable` 镜像：验证 master/worker 降权与 403；
+3. 官方 `mysql:8.4` 镜像：验证 `mysql` 系统用户、数据目录和 MySQL 账号。
+
+前提：本机装了 Docker（Windows / macOS 用 Docker Desktop，Linux 用 Docker Engine），`docker version` 能看到服务端版本。命令按 bash 写；**Windows PowerShell** 里续行符是反引号 `` ` ``（或直接写一行），`curl` 请写 `curl.exe`（否则是 `Invoke-WebRequest` 的别名）。
+
+> **开始前先记住三件事**
+> 1. 容器里的 root，在**挂载宿主机目录**时等同于宿主机的 root（能改你挂进去的任意文件）。实验只用**容器内部目录**或**命名卷**，不要 `-v C:\`、`-v $HOME`，也不要 `--privileged`。
+> 2. 容器里默认**没有 systemd**，`systemctl` 不可用：nginx 直接跑 `nginx`（或 `service nginx start`）；MySQL 用官方镜像的入口脚本（以 `mysql` 用户启动 `mysqld`）。想练 systemd 的 `User=`/`UMask=`，用一台虚拟机更省事。
+> 3. **Docker Desktop（Windows / macOS）的 bind mount 不保留 Linux 权限**（文件实际在 Windows/macOS 盘上，容器里 `chmod` 不一定生效）→ 权限实验一律用容器内部目录或**命名卷**。Linux 宿主机上 bind mount 才按 uid/gid 映射（容器 root 创建的文件在宿主机也是 root）。
+
+### 13.1 起一个 Ubuntu 实验容器 `perm-lab`
+
+```bash
+docker run -dit --name perm-lab ubuntu:24.04 bash
+docker exec -it perm-lab bash
+```
+
+进入容器后（提示符类似 `root@xxxx:/#`）：
+
+```bash
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y sudo acl procps curl nginx passwd adduser
+```
+
+- `sudo`、`acl`（`setfacl`/`getfacl`）、`procps`（`ps`）、`curl`、`nginx`（Ubuntu 发行版包：master 以 root 绑 80，worker 降为 `www-data`）；
+- 装 `nginx` 时脚本可能尝试启动服务但容器里没有 systemd，通常不会自动跑起来；手动启动：`nginx`，然后 `ps -o pid,user,group,args -C nginx` 应看到 master(root) + worker(www-data)，`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/` 返回 200；
+- 工具自检：`command -v sudo setfacl getfacl namei ps curl nginx`；
+- 退出容器：`exit`；继续用：`docker start perm-lab && docker exec -it perm-lab bash`；不用了：`docker rm -f perm-lab`。
+
+### 13.2 在 `perm-lab` 里做实验 1–6
+
+直接按下一节（第 14 节）「附录：30 分钟动手实验」在 `perm-lab` 里敲一遍（包括准备命令）：容器里的 `alice`、`bob`、组和文件都只属于容器，结束 `docker rm -f perm-lab` 就全清掉。实验 5 只需要 `www-data` 用户（Ubuntu 基础镜像自带，没有就装 nginx 或 `useradd -r -s /usr/sbin/nologin www-data`），实验 1–4、6 只需要 `sudo` + `acl`。
+
+### 13.3 官方 nginx 镜像：验证 worker 身份与 403
+
+```bash
+# 宿主机执行：命名卷存站点文件（避开 Docker Desktop bind mount 的权限失真）
+docker volume create perm-nginx-html
+docker run -d --name perm-nginx -p 8080:80 -v perm-nginx-html:/usr/share/nginx/html nginx:stable
+sleep 2
+docker exec perm-nginx sh -c 'echo "<h1>perm ok</h1>" > /usr/share/nginx/html/perm.html'
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/perm.html     # 200
+
+# worker 是谁？看 /proc（官方镜像精简，可能没装 ps）
+docker exec perm-nginx sh -c 'for p in /proc/[0-9]*/status; do grep -q "^Name:[[:space:]]*nginx" "$p" 2>/dev/null && grep -E "^(Pid|Name|Uid|Gid)" "$p"; done'
+# master 的 Uid 是 0（root），worker 的 Uid 是 101（nginx 用户）——具体数字以你的镜像输出为准
+
+# 目录去掉 other 的 x：worker 进不去 → 403
+docker exec perm-nginx chmod 700 /usr/share/nginx/html
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/perm.html     # 403
+docker exec perm-nginx chmod 755 /usr/share/nginx/html
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/perm.html     # 200
+
+# 文件对 other 不可读 → 403
+docker exec perm-nginx chmod 600 /usr/share/nginx/html/perm.html
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/perm.html     # 403
+docker exec perm-nginx chmod 644 /usr/share/nginx/html/perm.html
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/perm.html     # 200
+
+# 错误日志里应是 Permission denied；顺便看配置里的 user
+docker exec perm-nginx tail -n 5 /var/log/nginx/error.log
+docker exec perm-nginx grep -n '^user' /etc/nginx/nginx.conf
+```
+
+- `8080` 被占用就换宿主机端口（如 `-p 18080:80`），下面的 URL 跟着改；
+- 这就是「nginx `root` 目录权限」的完整复现：master 是 root、worker 是 nginx，目录 `755` / 文件 `644` 是能读的底线；
+- 清理：`docker rm -f perm-nginx && docker volume rm perm-nginx-html`。
+
+### 13.4 官方 MySQL 镜像：验证系统用户与数据目录
+
+```bash
+# 准备只用于这次实验的环境文件（占位符换成自己的测试密码，别用生产密码）
+cat > /tmp/perm-mysql.env <<'EOF'
+MYSQL_ROOT_PASSWORD=<仅测试用的密码>
+MYSQL_DATABASE=app
+EOF
+
+docker run -d --name perm-mysql --env-file /tmp/perm-mysql.env -p 3307:3306 mysql:8.4
+
+# 等初始化完（首次几十秒）；看到 "ready for connections" 后按 Ctrl+C 退出日志跟随
+docker logs -f perm-mysql
+```
+
+> Windows PowerShell：上面的 heredoc 不适用。用记事本或 `Set-Content` 写一个两行的 env 文件，内容为 `MYSQL_ROOT_PASSWORD=<仅测试用的密码>` 和 `MYSQL_DATABASE=app`，再把 `--env-file /tmp/perm-mysql.env` 换成 `--env-file C:\Users\<你>\perm-mysql.env`；实验完删掉这个文件。
+
+- 看 mysqld 以谁在跑、数据目录归谁：
+
+```bash
+docker exec perm-mysql sh -c 'grep -E "^(Uid|Gid|Groups)" /proc/1/status; ls -ld /var/lib/mysql; ls -l /var/lib/mysql | head -5'
+# 预期：PID 1 的 Uid/Gid 是 mysql（常见 999），/var/lib/mysql 是 mysql:mysql、drwx------（以你的输出为准）
+```
+
+- 验证 `mysql` 用户能写 datadir、读不了 root-only 文件：
+
+```bash
+docker exec -u mysql perm-mysql sh -c 'test -w /var/lib/mysql && echo "mysql 可写 datadir" || echo "写不了（不应该）"'
+docker exec perm-mysql sh -c 'echo secret > /root/secret.txt && chmod 600 /root/secret.txt'
+docker exec -u mysql perm-mysql sh -c 'cat /root/secret.txt 2>/dev/null || echo "mysql 用户读不到 /root 下的 600 文件（预期）"'
+```
+
+- **对照实验（可选，仅限这个测试容器）**：把 datadir 属主改成 root，`mysql` 用户立刻写不了，再改回：
+
+```bash
+docker exec perm-mysql chown root:root /var/lib/mysql
+docker exec -u mysql perm-mysql sh -c 'test -w /var/lib/mysql && echo "还能写？" || echo "mysql 写不了 datadir —— 正式环境里 mysqld 会因此启动失败"'
+docker exec perm-mysql chown mysql:mysql /var/lib/mysql     # 恢复
+```
+
+- MySQL 账号实验（Linux 系统用户和 MySQL 账号是两回事，见第 8.2 节）：
+
+```bash
+docker exec -it perm-mysql mysql -uroot -p'<仅测试用的密码>' app
+```
+
+```sql
+CREATE USER 'app'@'localhost' IDENTIFIED BY '<app账号的测试密码>';
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.* TO 'app'@'localhost';
+SHOW GRANTS FOR 'app'@'localhost';
+SELECT user, host FROM mysql.user;
+```
+
+退出后验证应用账号（`CURRENT_USER()` 显示 `app@localhost`）：
+
+```bash
+docker exec -it perm-mysql mysql -uapp -p'<app账号的测试密码>' app -e "SELECT CURRENT_USER(), DATABASE();"
+# 没授权的操作应被拒绝
+docker exec -it perm-mysql mysql -uapp -p'<app账号的测试密码>' app -e "DROP DATABASE app;"   # 预期 denied
+```
+
+- 从**宿主机**用 `127.0.0.1:3307` 连时，MySQL 看到的来源是 Docker 网桥 IP（不是 `localhost`），`'app'@'localhost'` 匹配不上 → Access denied；想测宿主机直连，在容器里建 `'app'@'%'`（仅限本机实验；生产用具体网段 + 防火墙，见第 8 节）；
+- 清理：`docker rm -fv perm-mysql`（`-v` 连匿名数据卷一起删）；首次启动失败或配置改坏了，删掉重建最快。
+
+### 13.5 清理与其它方案
+
+```bash
+docker rm -f perm-lab perm-nginx perm-mysql 2>/dev/null
+docker volume rm perm-nginx-html 2>/dev/null
+rm -f /tmp/perm-mysql.env 2>/dev/null        # 删除测试用的环境文件（Windows 上删你自己的 env 文件）
+# 镜像较大，不用了可删：docker rmi nginx:stable mysql:8.4 ubuntu:24.04
+# 看看有没有残留：docker ps -a; docker volume ls
+```
+
+- **没有 Docker**：Windows 可以用 WSL2（`wsl --install Ubuntu-24.04` 后进入该发行版），或开一台云服务器/虚拟机做同样的实验（把容器里的命令换成在系统里直接执行，`sudo apt install nginx mysql-server` 等）；
+- 只做「文件权限、umask、ACL、sudo」实验（1–4、6）：一个 Ubuntu 容器足够，不用 nginx/MySQL；
+- 用 `--user` 可以模拟「应用以非 root 运行」：`docker run --rm -u 1000:1000 ubuntu:24.04 id`（显示 uid=1000；它写 root 属主的目录同样 Permission denied，原理和实验里的 `sudo -u` 一样）；
+- 别为了让容器能写某个目录而去 `chmod -R 777`。规范做法：用**命名卷**；或 `-u $(id -u):$(id -g)` 启动容器并把目录属主设成你；或在容器启动脚本里 `chown`；
+- `docker` 组等同 root（能挂宿主目录），别把普通用户随便加进去；Docker API / socket 也不要暴露给不可信用户。
+
+## 14. 附录：30 分钟动手实验（在**测试机或一次性容器**里做）
+
+> 不要在生产的唯一登录机上乱建测试用户；用测试机/虚拟机/Docker 容器。还没准备环境？上一节用 Docker 起了一个 `perm-lab` 容器，下面这些命令直接在里面敲即可。以下假定有 `sudo`，且系统里有 `www-data`（没有就换成 nginx 用户）。
 
 ```bash
 # 准备：两个用户和一个组
@@ -916,7 +1069,7 @@ sudo rm -rf /tmp/perm-lab /var/www/perm-test
 sudo userdel -r alice 2>/dev/null; sudo userdel -r bob 2>/dev/null; sudo groupdel perm-lab 2>/dev/null
 ```
 
-## 14. 速查卡
+## 15. 速查卡
 
 ```bash
 # 身份 / 用户组
@@ -948,7 +1101,7 @@ ps -eo pid,user,group,args -C nginx; ps -o user,group,args -C mysqld
 
 **权限数字速记**：`600` 私钥/私有文件，`640` 属主读写+组只读（配置/`.env`），`644` 普通可读文件，`700` 私有目录/脚本，`750` 收敛型目录，`755` 普通目录/可执行文件，`775` 组可写目录，`2775` setgid 共享目录，`1777` sticky 公共可写目录（`/tmp`），`4755` setuid 程序（少自造）。
 
-## 15. 相关阅读
+## 16. 相关阅读
 
 - [Linux 系统](/foundation/linux.html)：目录结构（FHS）、进程与端口、`/proc/<pid>/` 下能看什么
 - [软件包管理（apt / yum）](/foundation/package-management.html)：装 `acl`、Nginx/MySQL 的官方源
@@ -958,3 +1111,4 @@ ps -eo pid,user,group,args -C nginx; ps -o user,group,args -C mysqld
 - [SSH 加固与动态 IP 白名单](/ops/security/ssh-hardening.html)：私钥 `600`、`authorized_keys`、禁止 root 登录
 - [systemd / systemctl](/ops/linux/systemctl.html)：`User=`、`Group=`、`UMask=`、`AmbientCapabilities=`、看服务日志
 - [服务器信息采集（sysinfo.sh）](/ops/linux/sysinfo.html)：采集脚本（只读、不用 root）可以帮你核对当前用户/目录/服务状态
+- [Docker](/tools/docker.html)：安装、镜像加速、容器实例与 compose（第 13 节用 Docker 做权限实验）
