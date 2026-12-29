@@ -49,6 +49,10 @@ export const sidebar = {
           "link": "/linux/"
         },
         {
+          "text": "常用命令速查",
+          "link": "/linux/commands.html"
+        },
+        {
           "text": "目录结构（FHS）",
           "link": "/linux/filesystem.html"
         },

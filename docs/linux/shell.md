@@ -150,4 +150,4 @@ grep -n "error" app.log | less
 | `Broken pipe` | 管道下游提前退出（如 `head` 读完就关） |
 | `No space left on device` | 磁盘满（`df -h`）或 inode 满（`df -i`） |
 
-> 相关：[Bash 脚本基础](/linux/bash-scripting.html)（把命令组织成脚本）、[查找与文本处理](/linux/find-text.html)、[Linux 权限系统](/linux/permissions.html)、[SSH 与远程操作](/linux/ssh.html)、[Vim 速查](/linux/vim.html)。
+> 相关：[常用命令速查](/linux/commands.html)（忘了命令先翻这里）、[Bash 脚本基础](/linux/bash-scripting.html)（把命令组织成脚本）、[查找与文本处理](/linux/find-text.html)、[Linux 权限系统](/linux/permissions.html)、[SSH 与远程操作](/linux/ssh.html)、[Vim 速查](/linux/vim.html)。

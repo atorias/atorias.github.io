@@ -6,6 +6,11 @@
 
 <div class="card-grid">
 
+<a class="card" href="/linux/commands.html">
+  <h3>常用命令速查</h3>
+  <p>按场景整理的一页高频命令：文件、文本、进程/端口、lsof 专题、权限、磁盘、网络、systemd、软件包；忘了就查</p>
+</a>
+
 <a class="card" href="/linux/filesystem.html">
   <h3>目录结构（FHS）</h3>
   <p>根目录总览表，按用途分组：程序与库、/etc、/dev /proc /sys、/var、/usr、用户数据与挂载点</p>
@@ -107,7 +112,7 @@
 
 ## 推荐学习路线（学完能做什么）
 
-1. **先有地图**：[目录结构（FHS）](/linux/filesystem.html) + [Shell 与命令行基础](/linux/shell.html)——知道配置/日志/数据/程序分别在哪儿，命令的管道、重定向、退出码怎么接。
+1. **先有地图**：[目录结构（FHS）](/linux/filesystem.html) + [Shell 与命令行基础](/linux/shell.html)——知道配置/日志/数据/程序分别在哪儿，命令的管道、重定向、退出码怎么接；忘了命令就翻 [常用命令速查](/linux/commands.html)（含 `lsof` 专题）。
 2. **权限（面试/线上高频）**：[Linux 权限系统](/linux/permissions.html)——能独立搞定 sudo、"Permission denied"、nginx 403、MySQL 用户与目录权限，还能用 Docker 复现实验。
 3. **装东西与编译**：[软件包管理](/linux/package-management.html) + [编译、动态库与依赖](/linux/compile.html)——换源、装 `-dev`、源码编译、解决 "找不到 .so / 头文件"。
 4. **日常效率**：[查找与文本处理](/linux/find-text.html)、[压缩与归档](/linux/compress.html)、[时间与时区](/linux/time.html)、[定时任务](/linux/cron.html)、[Vim 速查](/linux/vim.html)——覆盖 80% 的日常操作。

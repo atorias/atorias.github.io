@@ -4,7 +4,7 @@
 
 ## 1. 几个概念
 
-- **IP 地址**（IPv4 如 `192.168.1.10`、IPv6 `fe80::…`）、子网掩码 / CIDR（`192.168.1.0/24`）、网关；回环 `127.0.0.1` / `::1`；
+- **IP 地址**（IPv4 如 `192.168.0.10`、IPv6 `fe80::…`）、子网掩码 / CIDR（`192.168.0.0/24`）、网关；回环 `127.0.0.1` / `::1`；
 - **端口**：0–65535；常见 22(SSH)、80(HTTP)、443(HTTPS)、3306(MySQL)、6379(Redis)；1024 以下普通用户不能绑定（见 [权限系统](/linux/permissions.html)）；
 - **TCP vs UDP**：TCP 面向连接、可靠（三次握手/四次挥手），UDP 无连接、快；HTTP/1.1、HTTP/2 走 TCP，HTTP/3（QUIC）走 UDP 443；
 - **DNS**：域名 → IP；`/etc/hosts` 优先于 DNS；`/etc/resolv.conf` 是 DNS 服务器配置（可能被 NetworkManager / systemd-resolved / netplan 覆盖）；
@@ -39,7 +39,7 @@ ss -tn state established '( sport = :22 )'   # 已建立的 SSH 连接
 
 ```bash
 ping -c 3 example.com          # ICMP 通不通（云上常禁 ping，不代表端口不通）
-ping -c 3 192.168.1.10
+ping -c 3 192.168.0.10
 traceroute example.com         # 路由跳数（mtr 更好）；Windows 是 tracert；Linux 可能需装 traceroute
 nc -vz example.com 443         # TCP 端口是否可连；UDP 用 nc -vzu
 nc -l 8000                     # 本机监听 8000 做测试（部分版本是 nc -l -p 8000）；另开一个终端 nc 127.0.0.1 8000
@@ -57,7 +57,7 @@ curl --resolve example.com:443:127.0.0.1 https://example.com   # 不改 DNS，�
 
 ```bash
 dig example.com +short               # A 记录（没 dig 用 nslookup 或 getent hosts）
-dig example.com MX; dig @8.8.8.8 example.com   # 指定 DNS 服务器查询
+dig example.com MX; dig @<DNS服务器IP> example.com   # 指定 DNS 服务器查询
 getent hosts example.com             # 走系统解析（包括 /etc/hosts）——和程序行为一致
 resolvectl status                    # systemd-resolved 时看每个网卡的 DNS
 ```
@@ -69,7 +69,7 @@ resolvectl status                    # systemd-resolved 时看每个网卡的 DN
 
 ```bash
 sudo tcpdump -i any -nn port 80 -c 20        # 抓 80 端口 20 个包（-i any 所有网卡；-w cap.pcap 保存）
-sudo tcpdump -i eth0 -nn host 192.168.1.10   # 指定主机
+sudo tcpdump -i eth0 -nn host 192.168.0.10   # 指定主机
 # 保存的 pcap 可以用 Wireshark 打开
 ss -s                                        # socket 汇总统计
 ```
