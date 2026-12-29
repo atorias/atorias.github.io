@@ -333,6 +333,8 @@ mysql -uapp -p app -e "SELECT DATABASE(), CURRENT_USER();"
 
 用 `'app'@'localhost'` 而不是 `'%'`：localhost 同时覆盖 socket 连接和 `127.0.0.1` 的 TCP（默认会反解），SSH 隧道从本机连也走这条。只有需要从**其它机器**直连时才建 `'app'@'10.x.%'`，并让云防火墙只放行固定 IP。
 
+> MySQL 进程的系统用户（`mysql`）、数据目录 / socket / 备份目录权限与启动失败排查见 [Linux 权限系统](/foundation/permissions.html)。
+
 ### 6.1 字符集与排序规则怎么选
 
 | | `utf8mb4_0900_ai_ci` | `utf8mb4_unicode_ci` |

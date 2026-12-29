@@ -41,6 +41,8 @@ sudo chmod 2775 /var/www/august
 
 `2775` 的 setgid 位让新上传的文件自动继承父目录的组，省掉每次 `chgrp`。
 
+> 为什么这样设、各权限位对 nginx 意味着什么，见 [Linux 权限系统](/foundation/permissions.html)。
+
 ### 1.2 让 IDE（Remote-SSH）直接改 `/etc/nginx`
 
 `/etc/nginx` 归 root，`ubuntu` 用 VS Code 保存会 `EACCES: permission denied`。两种解法：

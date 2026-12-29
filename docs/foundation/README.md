@@ -14,6 +14,11 @@
   <p>源配置、apt 与 dnf/yum 命令对照、本地 deb/rpm、GPG 排错</p>
 </a>
 
+<a class="card" href="/foundation/permissions.html">
+  <h3>Linux 权限系统</h3>
+  <p>用户/组、rwx、setuid/setgid、umask、ACL、sudo，nginx /var/www 与 MySQL 实战</p>
+</a>
+
 <a class="card" href="/foundation/character-set.html">
   <h3>字符编码</h3>
   <p>ASCII → GB2312 → Unicode → UTF-8 的演进，BOM 与大端小端</p>
@@ -39,6 +44,7 @@
 ## 阅读建议
 
 - 刚接触 Linux：先看 [Linux 系统](/foundation/linux.html)，重点是把 `/etc`、`/proc`、`/var` 三块弄清楚。
+- 遇到 `Permission denied`、sudo 不会配、nginx 403、MySQL 起不来：看 [Linux 权限系统](/foundation/permissions.html)，按「排错五步法」走一遍。
 - 装软件、换源、卸载不干净、GPG 报错：看 [软件包管理](/foundation/package-management.html)。
 - 遇到过乱码、`utf8mb4`、Excel 导出的 CSV 编码问题：看 [字符编码](/foundation/character-set.html)。
 - 写 `grep` / `find` / Nginx `location` 卡住：看 [正则表达式](/foundation/regex.html)。

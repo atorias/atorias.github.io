@@ -1,6 +1,6 @@
 # Linux
 
-Linux 的目录结构、常用命令与日常操作速查。软件包管理（apt / yum / dnf）单独成篇：[软件包管理](/foundation/package-management.html)。
+Linux 的目录结构、常用命令与日常操作速查。软件包管理（apt / yum / dnf）单独成篇：[软件包管理](/foundation/package-management.html)；用户/组、文件权限、sudo 与 nginx/MySQL 实战见 [Linux 权限系统](/foundation/permissions.html)。
 
 ## 目录结构（FHS）
 

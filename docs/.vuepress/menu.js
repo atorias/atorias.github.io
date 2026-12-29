@@ -48,6 +48,10 @@ export const sidebar = {
           "link": "/foundation/linux.html"
         },
         {
+          "text": "Linux 权限系统",
+          "link": "/foundation/permissions.html"
+        },
+        {
           "text": "软件包管理（apt / yum）",
           "link": "/foundation/package-management.html"
         },
