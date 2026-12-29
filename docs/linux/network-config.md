@@ -20,7 +20,7 @@ network:
         - to: default
           via: 192.168.0.1
       nameservers:
-        addresses: [223.5.5.5, 1.1.1.1]     # 示例 DNS；按你的网络改
+        addresses: [192.168.0.1, 192.168.0.2]   # 示例 DNS；按你的网络改
 ```
 
 ```bash
@@ -49,7 +49,7 @@ network:
     vlan100:
       id: 100
       link: bond0
-      addresses: [192.168.100.10/24]
+      addresses: [192.168.0.11/24]
 ```
 
 - 云主机改静态 IP 前先确认云平台分配的内网 IP/网关/掩码（控制台网络信息），**不要照抄网上示例**；
@@ -74,14 +74,14 @@ nmcli general hostname <新主机名>           # 改主机名（长期看 /etc/
 ```bash
 sudo nmcli connection add type ethernet ifname eth0 con-name eth0-static \
   ipv4.method manual ipv4.addresses 192.168.0.10/24 ipv4.gateway 192.168.0.1 \
-  ipv4.dns "223.5.5.5 1.1.1.1" ipv6.method ignore
+  ipv4.dns "192.168.0.1 192.168.0.2" ipv6.method ignore
 sudo nmcli connection up eth0-static
 ```
 
 ```bash
 # 修改现有连接的 IP/DNS，再 up 生效
 sudo nmcli connection modify "<连接名>" ipv4.addresses 192.168.0.10/24 ipv4.gateway 192.168.0.1
-sudo nmcli connection modify "<连接名>" ipv4.dns "223.5.5.5 1.1.1.1" ipv4.ignore-auto-dns yes
+sudo nmcli connection modify "<连接名>" ipv4.dns "192.168.0.1 192.168.0.2" ipv4.ignore-auto-dns yes
 sudo nmcli connection up "<连接名>"
 ```
 
@@ -100,7 +100,7 @@ sudo nmtui
 - `ipv4.method auto` 是 DHCP；静态一定要 `manual`；`ipv4.never-default yes` 让该连接不接管默认路由（多网卡常见）；
 - 多网卡/双默认路由用 `ipv4.route-metric` 或 `ip route` 调优先级；**不要把管理网卡的默认路由弄丢**；
 - `nmcli connection modify` 后必须 `up`（或 `nmcli connection reload`）才生效；`ONBOOT` 对应 `connection.autoconnect yes`；
-- NetworkManager 写的 `/etc/resolv.conf` 可能指向 `127.0.0.53`（systemd-resolved），`dig` 排查见 [网络基础](/linux/network.html)。
+- NetworkManager 写的 `/etc/resolv.conf` 可能指向本地 stub 解析器（systemd-resolved），`dig` 排查见 [网络基础](/linux/network.html)。
 
 ## 3. 老式配置：ifcfg 与 /etc/network/interfaces
 
@@ -119,7 +119,7 @@ ONBOOT=yes
 IPADDR=192.168.0.10
 PREFIX=24
 GATEWAY=192.168.0.1
-DNS1=223.5.5.5
+DNS1=192.168.0.1
 ```
 
 ```text
@@ -132,7 +132,7 @@ iface eth0 inet static
   address 192.168.0.10
   netmask 255.255.255.0
   gateway 192.168.0.1
-  dns-nameservers 223.5.5.5 1.1.1.1
+  dns-nameservers 192.168.0.1 192.168.0.2
 ```
 
 - 识别当前谁在管网络：`nmcli device status`（`unmanaged` 可能是 netplan networkd 或配置冲突）、`systemctl status NetworkManager systemd-networkd`；**同一网卡别让两个管理器同时写**；
@@ -232,7 +232,7 @@ curl --noproxy '*' -I https://example.com
 | `curl` | `-x`/`--proxy`、`--noproxy`、环境变量 |
 | `wget` | 环境变量 / `~/.wgetrc` 的 `use_proxy`、`https_proxy` |
 | **APT** | `/etc/apt/apt.conf.d/95proxies`：`Acquire::http::Proxy "http://<代理地址>:8080";`（HTTPS 同理 `Acquire::https::Proxy`） |
-| **dnf/yum** | `/etc/dnf/dnf.conf` 或 `/etc/yum.conf` 的 `[main]` 下 `proxy=http://<代理地址>:8080`、`proxy_username=`/`proxy_password=`（密钥尽量放受限文件/凭据管理） |
+| **dnf/yum** | `/etc/dnf/dnf.conf` 或 `/etc/yum.conf` 的 `[main]` 下 `proxy=http://<代理地址>:8080`，凭据用 `proxy_username`/`proxy_password` 配（尽量放受限文件/凭据管理） |
 | **Git** | `git config --global http.proxy http://...`、`git config --global --unset http.proxy` |
 | **systemd 服务** | drop-in：`systemctl edit <service>` 里 `[Service] Environment="HTTPS_PROXY=http://..."`；或 `/etc/systemd/system.conf` 全局（不推荐） |
 | **Docker daemon** | `/etc/systemd/system/docker.service.d/http-proxy.conf`：`[Service] Environment="HTTP_PROXY=..." "NO_PROXY=..."`，`daemon-reload` + 重启 docker；容器内 `~/.docker/config.json` 的 `proxies` |
@@ -280,20 +280,20 @@ wg genkey | tee server.key | wg pubkey > server.pub
 # /etc/wireguard/wg0.conf（服务端示例）
 [Interface]
 PrivateKey = <服务端私钥>
-Address = 10.8.0.1/24
+Address = 10.0.0.1/24
 ListenPort = 51820
 # 让 VPN 客户端访问内网/出网需按需开启转发并配 iptables/nft MASQUERADE（见下）
 [Peer]
 PublicKey = <客户端公钥>
-AllowedIPs = 10.8.0.2/32
+AllowedIPs = 10.0.0.2/32
 ```
 
 ```ini
 # 客户端 wg0.conf（示例）
 [Interface]
 PrivateKey = <客户端私钥>
-Address = 10.8.0.2/24
-DNS = 10.8.0.1
+Address = 10.0.0.2/24
+DNS = 10.0.0.1
 
 [Peer]
 PublicKey = <服务端公钥>
@@ -310,7 +310,7 @@ sudo systemctl enable --now wg-quick@wg0     # 开机启动
 ```
 
 - 防火墙：安全组/主机防火墙放行 `51820/udp`；`wg show` 看 `latest handshake`/`transfer` 判断通不通；
-- 路由：`AllowedIPs = 10.8.0.0/24` 只路由 VPN 网段；`0.0.0.0/0` 是全局出口；服务端要转发时开 `net.ipv4.ip_forward=1` 并配 NAT/`FORWARD` 规则，否则客户端出不了网；
+- 路由：`AllowedIPs = 10.0.0.0/24` 只路由 VPN 网段；`0.0.0.0/0` 是全局出口；服务端要转发时开 `net.ipv4.ip_forward=1` 并配 NAT/`FORWARD` 规则，否则客户端出不了网；
 - 密钥管理：私钥 `600`/权限受限、`umask 077` 生成、每个客户端一对独立密钥；不要把私钥贴到文档/仓库；`AllowedIPs` 冲突/重复会出问题；
 - 其它 VPN：OpenVPN（成熟、配置多）、IPsec/strongSwan、企业 VPN/零信任；云上还可通过私有网络/安全组/VPN 网关互通。WireGuard 只是入门示例，生产按组织要求评估与审计。
 

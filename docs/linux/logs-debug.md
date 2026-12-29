@@ -127,4 +127,83 @@ sudo logrotate -f /etc/logrotate.d/myapp    # 手动强制轮转一次
 | 磁盘空间莫名满 | `du -sh /*`、`lsof +L1`、`journalctl --disk-usage`、Docker 日志/镜像 |
 | Connection reset / 超时 | 中间代理/负载均衡超时、后端拒绝、`tcpdump` 看 RST（[网络基础](/linux/network.html)） |
 
-> 相关：[进程与端口](/linux/process-ports.html)、[systemd 与系统启动](/linux/systemd.html)（journalctl）、[磁盘、分区与文件系统](/linux/filesystems.html)、[网络基础与排查](/linux/network.html)、[时间与时区](/linux/time.html)、[Linux 权限系统](/linux/permissions.html)。
+## 8. syslog / rsyslog 配置
+
+systemd 系统里 **journald 是日志采集源头**，rsyslog 是把日志落成文本文件/转发到远端的传统服务（`ForwardToSyslog=yes` 时 journald 转给它）。很多发行版默认两者都在。
+
+```bash
+systemctl status rsyslog --no-pager
+rsyslogd -N1                         # 只检查配置语法
+cat /etc/rsyslog.conf                # 主配置
+ls /etc/rsyslog.d/                   # 片段目录（推荐放自己的规则）
+logger -t mytest "hello from logger" # 测试写入；logger -p local0.info -t mytest "..."
+journalctl -t mytest -n 5             # journald 里看
+```
+
+**规则语法**（`/etc/rsyslog.d/50-my.conf`）：
+
+```text
+# 选择器：facility.severity   动作：写文件 / 转发 / 丢弃
+auth,authpriv.*                 /var/log/auth.log
+*.*;auth,authpriv.none          -/var/log/syslog
+*.info;mail.none;authpriv.none;cron.none   /var/log/messages
+local0.*                        /var/log/myapp.log
+
+# 远程转发（@ = UDP 514，@@ = TCP 514；远端要有服务端）
+# *.*  @@<日志服务器IP>:514
+```
+
+- facility：`kern`、`user`、`mail`、`daemon`、`auth`/`authpriv`、`cron`、`local0`~`local7`；severity 从高到低 `emerg alert crit err warning notice info debug`；`*` 任意，`none` 排除；`.` 表示“该级别及以上”；
+- 文件前 `-` 表示延迟写（性能）；`stop`（或旧版 `& ~`）丢弃后续规则；**注意 `authpriv.*` 不要转发到不可信机器**；
+- 改完 `rsyslogd -N1` 校验，再 `sudo systemctl restart rsyslog`；日志目录/文件权限（`/var/log/auth.log` 通常 root:adm 640）；logrotate 规则在 `/etc/logrotate.d/rsyslog`；
+- **接收远端日志**：服务端 `/etc/rsyslog.d/10-remote.conf`：
+
+```text
+module(load="imtcp")
+input(type="imtcp" port="514")
+# 也可开 UDP：module(load="imudp") input(type="imudp" port="514")
+template(name="RemoteLogs" type="string" string="/var/log/remote/%HOSTNAME%/%PROGRAMNAME%.log")
+*.* ?RemoteLogs
+```
+
+  放行 514/UDP 或 514/TCP（主机防火墙 + 安全组，限制来源）；`%HOSTNAME%` 来自客户端主机名，客户端可伪造，安全场景用 TLS（`gtls`）或专用日志通道，并做目录权限限制；服务端 `systemctl restart rsyslog` 后 `ls /var/log/remote/` 验证；
+- 日志量很大时 rsyslog 转存过多会占磁盘：限制保留/轮转、转发到集中日志（Loki/ELK/云日志），或用 `rate-limit` 防止日志风暴；应用日志优先打 stdout 交给 journald，减少自写文件。
+
+**logrotate 常用项补充：**
+
+```text
+/var/log/myapp/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 app adm
+    sharedscripts
+    postrotate
+        systemctl reload myapp >/dev/null 2>&1 || true
+    endscript
+}
+```
+
+- `copytruncate` 适合不支持重新打开日志文件的程序，但复制瞬间可能丢几行；优先用 `create` + 通知程序重新打开（`systemctl reload`/`kill -USR1`）；
+- `logrotate -d` 调试（不实际执行）、`logrotate -f /etc/logrotate.d/xxx` 强制执行；`dateext` 用日期后缀；`maxsize`/`size` 与时间条件同时存在时按谁先到；
+- journald 自己轮转（`journald.conf`），不要用 logrotate 管 `/var/log/journal`（见 [systemd](/linux/systemd.html)）。
+
+## 9. 故障案例入口（19.8–19.13）
+
+现象对应的案例、根因和完整排查步骤见 [故障案例库](/linux/cases.html)：
+
+| 主题 | 案例 |
+| --- | --- |
+| 服务启动失败 / 端口占用 / 403 / 502 | [故障案例库](/linux/cases.html) 服务类案例 |
+| CPU 100% / OOM / 磁盘满 / inode 满 | 资源类案例；[性能监控与调优](/linux/performance.html) |
+| 网络不通 / DNS / 防火墙 / 证书 / 时间漂移 | 网络类案例；[网络基础](/linux/network.html)、[网络配置](/linux/network-config.html) |
+| SSH 登不上 / 改 sshd 被锁 | 登录类案例；[SSH 加固](/ops/security/ssh-hardening.html)、[SSH](/linux/ssh.html) |
+| 系统起不来 / 只读 / 救援 | 启动类案例；[启动、内核与硬件](/linux/boot-kernel.html) |
+| 定时任务 / 脚本问题 | [定时任务](/linux/cron.html)、[Bash 脚本](/linux/bash-scripting.html) |
+
+**统一排查记录**：时间线（何时开始/变化）、现象与影响面、已查项与结论、根因、修复、验证、预防（监控/配置/流程），事后复盘模板见 [模板与速查](/linux/templates.html)。
+
+> 相关：[进程与端口](/linux/process-ports.html)、[systemd 与系统启动](/linux/systemd.html)（journalctl）、[磁盘、分区与文件系统](/linux/filesystems.html)、[网络基础与排查](/linux/network.html)、[时间与时区](/linux/time.html)、[Linux 权限系统](/linux/permissions.html)、[性能监控与调优](/linux/performance.html)、[故障案例库](/linux/cases.html)、[模板与速查](/linux/templates.html)。
