@@ -1,5 +1,7 @@
 # systemctl
 
+> 基础概念（systemd 是什么、unit / target、开机流程、通用 service 写法）见 [systemd 与系统启动](/linux/systemd.html)；本文是常用命令与 Go 服务的配置例子。
+
 ## go的service配置
 
 ```shell

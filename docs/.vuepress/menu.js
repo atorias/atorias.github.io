@@ -42,7 +42,7 @@ export const navbar = [
 export const sidebar = {
   "/linux/": [
     {
-      "text": "Linux 基础",
+      "text": "入门",
       "children": [
         {
           "text": "概览",
@@ -53,6 +53,10 @@ export const sidebar = {
           "link": "/linux/filesystem.html"
         },
         {
+          "text": "Shell 与命令行基础",
+          "link": "/linux/shell.html"
+        },
+        {
           "text": "Linux 权限系统",
           "link": "/linux/permissions.html"
         },
@@ -61,29 +65,66 @@ export const sidebar = {
           "link": "/linux/package-management.html"
         },
         {
-          "text": "时间与时区",
-          "link": "/linux/time.html"
+          "text": "编译、动态库与依赖",
+          "link": "/linux/compile.html"
         }
       ]
     },
     {
-      "text": "常用操作",
+      "text": "日常操作",
       "children": [
         {
-          "text": "查找文件与文本",
+          "text": "查找与文本处理",
           "link": "/linux/find-text.html"
-        },
-        {
-          "text": "进程与端口",
-          "link": "/linux/process-ports.html"
         },
         {
           "text": "压缩与归档",
           "link": "/linux/compress.html"
         },
         {
+          "text": "时间与时区",
+          "link": "/linux/time.html"
+        },
+        {
+          "text": "定时任务（cron）",
+          "link": "/linux/cron.html"
+        },
+        {
+          "text": "Vim 速查",
+          "link": "/linux/vim.html"
+        }
+      ]
+    },
+    {
+      "text": "系统与网络",
+      "children": [
+        {
+          "text": "进程与端口",
+          "link": "/linux/process-ports.html"
+        },
+        {
+          "text": "systemd 与系统启动",
+          "link": "/linux/systemd.html"
+        },
+        {
+          "text": "磁盘、分区与文件系统",
+          "link": "/linux/filesystems.html"
+        },
+        {
           "text": "磁盘与文件清理",
           "link": "/linux/disk-cleanup.html"
+        },
+        {
+          "text": "网络基础与排查",
+          "link": "/linux/network.html"
+        },
+        {
+          "text": "SSH 与远程操作",
+          "link": "/linux/ssh.html"
+        },
+        {
+          "text": "日志与性能排错",
+          "link": "/linux/logs-debug.html"
         }
       ]
     }

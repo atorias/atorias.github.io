@@ -86,4 +86,35 @@ sudo tr '\0' ' ' < /proc/$PID/cmdline; echo
 - 脚本型程序（python / node / java）：`/proc/<pid>/exe` 是解释器路径，**真正的脚本路径在 cmdline 里**，例如 `python3 /opt/app/main.py`。
 - `pgrep -a nginx` 会同时列出 master + worker；`ps -o pid,ppid,user,args -C nginx` 更清楚——PID 最小、PPID 是 1 或 systemd 的通常是 master。
 
-> 相关：[Linux 权限系统](/linux/permissions.html)（`/proc/<pid>/` 的权限与服务的运行用户）、[目录结构（FHS）](/linux/filesystem.html)（`/proc`、`/dev` 是什么）。
+## 信号与作业控制
+
+进程之间用信号通知；`kill -l` 列出全部。日常只用得到这几个（编号以 x86/ARM Linux 为例，写脚本时用名字 `kill -TERM` 更通用）：
+
+| 信号 | 编号 | 含义 | 常见用法 |
+| --- | --- | --- | --- |
+| `SIGTERM` | 15 | 请求终止，程序可捕获并清理后退出（`kill` 默认发的就是它） | `kill <pid>`、`systemctl stop` |
+| `SIGKILL` | 9 | 强制杀死，程序无法捕获/清理 | `kill -9 <pid>`（最后手段） |
+| `SIGINT` | 2 | 中断（Ctrl+C） | 停止前台命令 |
+| `SIGHUP` | 1 | 终端挂断；守护进程约定用它重读配置 | `kill -HUP <pid>`、`systemctl reload nginx` |
+| `SIGUSR1` / `SIGUSR2` | 10 / 12 | 用户自定义（各程序定义不同） | nginx：USR1 重开日志、USR2 热升级 |
+| `SIGSTOP` / `SIGCONT` | 19 / 18 | 暂停 / 继续（不可捕获） | Ctrl+Z、`bg` / `fg` |
+
+```bash
+kill -l                       # 列出信号编号/名字
+kill <pid>                    # 发 SIGTERM（默认）；进程没响应再 kill -9
+kill -9 <pid>                 # 强杀：不给清理机会，可能留下临时文件/锁/不一致数据
+pkill -f "python3 app.py"     # 按完整命令行匹配（小心匹配到脚本自己）
+pgrep -a nginx                # 按名字找 PID（-a 显示命令行）
+killall -u deploy myapp       # 按用户 + 名字
+jobs                          # 当前 shell 的作业列表
+fg %1 / bg %1                 # 把 1 号作业调到前台 / 放到后台继续
+disown                        # 脱离当前 shell（之后关终端不再收到 SIGHUP）
+setsid ./long-job.sh &        # 脱离终端会话运行（长期任务更推荐 systemd 或 tmux）
+```
+
+- 普通用户只能给**自己拥有的进程**发信号，root 可以给任何进程发（权限原理见 [Linux 权限系统](/linux/permissions.html)）；
+- 优雅停止：先 `SIGTERM`（或 `systemctl stop`，等 `TimeoutStopSec` 后才 KILL）；进程卡死再 `kill -9`；
+- 想“按名字杀”先用 `pgrep -a` 确认命中的进程，再 `pkill`（`-f` 匹配整条命令行，范围大，容易误杀）；
+- Ctrl+Z 是**挂起**不是退出：`jobs` 查看、`bg` 继续在后台跑、`fg` 调回前台。
+
+> 相关：[Linux 权限系统](/linux/permissions.html)（`/proc/<pid>/` 的权限与服务的运行用户）、[目录结构（FHS）](/linux/filesystem.html)（`/proc`、`/dev` 是什么）、[systemd 与系统启动](/linux/systemd.html)（服务管理）、[日志与性能排错](/linux/logs-debug.html)。

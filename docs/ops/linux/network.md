@@ -1,5 +1,7 @@
 # 连接wifi
 
+> 网络基础与排查（ip / ss / DNS / curl / 端口）见 [网络基础与排查](/linux/network.html)；本文只讲 WiFi 连接。
+
 ## networkmanager
 
 ### 具体操作

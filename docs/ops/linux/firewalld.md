@@ -1,5 +1,7 @@
 # firewalld
 
+> 防火墙在排查里的位置见 [网络基础与排查](/linux/network.html)。
+
 ## 常用命令
 
 ```sh
