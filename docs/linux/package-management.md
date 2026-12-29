@@ -232,6 +232,165 @@ rpm -qf /etc/nginx/nginx.conf # 这个文件属于哪个包
 | 装错了想回退 | `dnf history list` → `sudo dnf history undo <id>` |
 | 找不到某个文件属于哪个包 | `rpm -qf <path>` 或 `dnf provides <path>` |
 
+## 换源、内网镜像与企业源
+
+- 换源步骤与 deb822 示例见 [安装与初始化](/linux/install.html)；这里只强调原则：**只替换官方源的地址，保留套件/组件/签名配置**；
+- Ubuntu 用 `signed-by=` 指向对应的 keyring 文件；RHEL 系 `.repo` 里 `gpgcheck=1` + `gpgkey=`；**不要用 `[trusted=yes]`/`gpgcheck=0` 绕过验签**（内网临时实验除外，且要有记录）；
+- 多源优先级：APT 可用 `apt-cache policy` 看候选版本，`/etc/apt/preferences.d/` 固定版本/优先级（Pin）；dnf 用 `--enablerepo`/`--disablerepo`、`priority=`（dnf-plugins-core）；
+- 内网/离线：搭一套镜像或本地仓库（Nginx 提供文件即可），客户端指向它；外网不通时 `apt update`/`dnf makecache` 失败会让后续安装全挂；
+- **企业仓库**常带订阅/证书/代理：确认 `.repo` 的 `sslverify`、`proxy=`、CA 证书；不要随意 `--nogpgcheck`。
+
+## 源码包安装与卸载（源码包 ≠ 包管理器）
+
+```bash
+# 老式 Autotools 三步
+./configure --prefix=/usr/local --help | less
+make -j"$(nproc)"
+sudo make install
+
+# CMake
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build build -j4
+sudo cmake --install build
+```
+
+- **安装到 `/usr/local`**（默认前缀）避免覆盖发行版包管理的文件；`/usr/local/bin` 通常已在 PATH；库在 `/usr/local/lib` 时执行 `sudo ldconfig`（并在 `/etc/ld.so.conf.d/` 配路径）；
+- **卸载**：很多源码包不提供 `make uninstall`，读 README；保留源码与构建目录才能卸载/升级；`DESTDIR=/tmp/pkg make install` 可先把文件装到临时目录再用 `stow`/脚本管理；
+- 也可用 `checkinstall`（把 `make install` 打成 deb/rpm，需装）或写发行版包；生产首选官方包/发行版仓库，源码安装只作为最后手段；
+- 源码依赖：`-dev`/`-devel` 包（头文件）、`pkg-config`、`PKG_CONFIG_PATH`，见 [编译、动态库与依赖](/linux/compile.html)；装完 `ldd`/`ldconfig -p | grep` 验证；
+- 不要手动删 `/usr/local/lib` 里的 `.so` 猜名字——用安装清单（`make install` 输出的路径）或 `stow` 记录。
+
+## snap / flatpak / AppImage（桌面/跨发行版打包）
+
+| 方式 | 安装来源 | 特点 | 服务器上 |
+| --- | --- | --- | --- |
+| **snap** | Snap Store | 自带依赖（base/snapd）、自动更新、沙箱；Ubuntu 预装 snapd | 可装（如 `snap install k9s`），但常驻 snapd、磁盘占用大；服务器慎用 |
+| **flatpak** | Flathub 等远端 | 桌面应用为主，运行时共享；需 `flatpak` + 桌面 portal | 纯服务器一般不需要 |
+| **AppImage** | 单文件 | 下载即用、无需安装；需 FUSE/libfuse2，可 `--appimage-extract` 解开 | 便携工具可以，注意执行权限与来源 |
+
+```bash
+# snap
+snap list
+sudo snap install <包> --classic      # --classic 放宽沙箱（仅信任来源）
+snap refresh                         # 手动更新全部
+snap refresh <包> --channel=stable
+sudo snap remove <包>
+
+# flatpak（Ubuntu: sudo apt install flatpak；重启后）
+flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install flathub <应用ID>
+flatpak list
+flatpak run <应用ID>
+flatpak uninstall <应用ID>
+flatpak update
+
+# AppImage
+chmod +x ./Tool-*.AppImage
+./Tool-*.AppImage
+./Tool-*.AppImage --appimage-extract   # 解不开时报 FUSE 错，解到 squashfs-root/
+```
+
+- 桌面软件用 snap/flatpak 省依赖冲突；**服务器/生产脚本不要依赖它们**（无桌面、自动更新不可控、路径不在常规位置）；
+- 沙箱导致访问文件/端口受限：snap 用 `snap connections`、`snap interface`；flatpak 用 `flatpak override --filesystem=...`（Flathub 文档为准）。
+
+## 私有/本地仓库（了解）
+
+**APT 本地仓库（目录即仓库，Nginx/file 都能提供）：**
+
+```bash
+sudo mkdir -p /srv/repo
+sudo cp *.deb /srv/repo/ && cd /srv/repo
+dpkg-scanpackages . /dev/null | gzip -9 > Packages.gz
+# 客户端 /etc/apt/sources.list.d/local.list：
+# deb [trusted=yes] file:/srv/repo ./
+sudo apt update
+```
+
+- `[trusted=yes]` 仅内网实验/临时用；正式仓库要生成 `Release` 并用 GPG 签名（`apt-ftparchive packages . > Packages`、`apt-ftparchive release . > Release`、`gpg --clearsign -o InRelease Release`，客户端配 `signed-by=` 公钥）；
+- 多个 `.deb` 的依赖不会自动补全，仓库里放齐或用上游源；`dpkg-scanpackages` 需 `dpkg-dev`。
+
+**RPM 本地仓库：**
+
+```bash
+sudo dnf install -y createrepo_c
+sudo createrepo_c /srv/repo
+# /etc/yum.repos.d/local.repo
+# [local]
+# name=Local repo
+# baseurl=file:///srv/repo
+# enabled=1
+# gpgcheck=0        # 仅内网实验；正式用 rpm --addsign + gpgcheck=1 + gpgkey=
+sudo dnf makecache
+```
+
+- 局域网共享：`baseurl=http://<服务器IP>/repo/`（Nginx/Apache 指向 `/srv/repo`）；HTTP 仓库必须有正确的 `repodata/` 且 `createrepo_c` 重新运行后客户端 `dnf clean all && dnf makecache`；
+- 私有源也要有权限/网络访问控制，不要把公司内部包暴露到公网；签名密钥单独保管。
+
+## 包管理器锁与缓存
+
+**APT 锁**（通常出现在 `Waiting for cache lock: Could not get lock /var/lib/dpkg/lock-frontend`）：
+
+```bash
+ps -eo pid,user,args | grep -E 'apt|dpkg|unattended' | grep -v grep
+sudo lsof /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock 2>/dev/null
+sudo systemctl status unattended-upgrades --no-pager      # 自动更新正在跑？
+```
+
+- 正确做法：**等它结束**（`unattended-upgrades` 可能几分钟），或 `sudo apt-get -o DPkg::Lock::Timeout=120 install ...` 等锁；
+- 进程异常中断后：`sudo dpkg --configure -a`、`sudo apt --fix-broken install`；确认**没有 apt/dpkg 进程**后才考虑删锁文件（`rm /var/lib/dpkg/lock*` 只是最后手段，删了也解决不了损坏状态）；
+- 定时自动更新与手工 `apt` 打架：把自动更新窗口设到低峰，或用 `systemctl stop unattended-upgrades` 暂停（别忘了再开）；RHEL 系检查 `dnf-automatic.timer`。
+
+**RHEL 系锁**（`Another app is currently holding the yum lock`）：
+
+```bash
+ps -eo pid,user,args | grep -E 'dnf|yum|packagekitd|rpm' | grep -v grep
+sudo systemctl status packagekit --no-pager      # 桌面/云镜像可能有 PackageKit 自动更新
+```
+
+- 等它退出；不要在进程仍在跑时 `rm /var/lib/rpm/.rpm.lock` 或 `/var/cache/dnf/*`；异常退出后用 `sudo dnf clean all && sudo dnf makecache` 重建缓存；
+- dnf 事务中断：`dnf history` 看事务，`dnf history undo <ID>` 只会撤销能撤销的；`dnf distro-sync` 修依赖不一致（先看输出）。
+
+**缓存清理：**
+
+```bash
+sudo apt clean                   # 清空 /var/cache/apt/archives
+sudo apt autoclean               # 只删过时的 .deb
+du -sh /var/cache/apt/archives   # 看缓存大小
+sudo dnf clean all               # 清 dnf 元数据+缓存
+du -sh /var/cache/dnf
+```
+
+- 磁盘满时的常见来源之一；清理缓存不影响已安装软件，但下次安装会重新下载；
+- 改源后不清缓存可能一直报旧索引错：`apt update`/`dnf clean all && dnf makecache`；
+- 固定/暂停升级：APT `sudo apt-mark hold <包>`、`unhold`；dnf `sudo dnf versionlock add <包>`（`dnf-plugins-core`）。
+
+## 包安装日志与回滚线索
+
+```bash
+# Debian/Ubuntu
+less /var/log/apt/history.log        # 什么时候装/删了什么（命令/参数）
+less /var/log/apt/term.log           # 安装时终端的输出
+less /var/log/dpkg.log               # 每个包 install/upgrade/remove 记录
+dpkg -l | grep '^ii' | wc -l         # 已安装包数
+apt list --installed 2>/dev/null | head
+apt-mark showmanual                  # 手动安装（非自动依赖）的包
+dpkg -S /usr/bin/nginx               # 该文件属于哪个包
+apt-cache policy nginx               # 已装/候选/来源
+
+# RHEL 系
+dnf history                          # 事务列表
+dnf history info <ID>                # 某次事务明细
+dnf history undo <ID>                # 撤销事务（尽量不用在生产）
+rpm -qa --last | head -20            # 最近安装的包
+rpm -V nginx                         # 校验包文件是否被改（S=大小、M=权限、5=校验和…）
+less /var/log/dnf.log
+less /var/log/dnf.rpm.log
+```
+
+- 升级前记录当前版本/事务 ID，方便回滚；重要服务器先做快照再批量升级；
+- 找不到文件属于哪个包：`dpkg -S <path>` / `rpm -qf <path>`；找不到某命令：`apt-file search`（先 `apt-file update`）或 `dnf provides`；
+- 包日志只记录包事务，**不会记录配置文件被手工改了什么**；配置变更用 Git/配置管理/备份。
+
 ## 参考
 
 - 同站：[目录结构（FHS）](/linux/filesystem.html)、[Linux 权限系统](/linux/permissions.html)、[Nginx（APT 源）](/ops/linux/nginx-apt.html)、[MySQL 8.4 on Ubuntu 24.04](/dev/database/mysql-8.4-ubuntu.html)

@@ -113,4 +113,115 @@ findmnt -no OPTIONS /var           # 某挂载点的选项（ro / noexec / nosui
 - **加密**：LUKS（`cryptsetup luksFormat` / `cryptsetup open`）用于系统盘/数据盘加密；忘密码/丢 header 数据就没了；
 - **云硬盘**：挂载裸盘后先 `lsblk` / `blkid` 确认没有数据再 `mkfs`。
 
-> 相关：[磁盘与文件清理](/linux/disk-cleanup.html)、[目录结构（FHS）](/linux/filesystem.html)、[Linux 权限系统](/linux/permissions.html)（挂载选项、`/tmp`、文件权限）、[压缩与归档](/linux/compress.html)。
+具体操作（LVM 扩卷/快照、mdadm 建阵列/换盘、LUKS 加密与 `/etc/crypttab`、NFS/CIFS/SSHFS 挂载、quota）见 [高级存储与网络文件系统](/linux/storage-advanced.html)。
+
+## 8. fstab 写法与开机挂载
+
+```text
+# <设备>                     <挂载点>  <类型>  <选项>                              <dump> <pass>
+UUID=<文件系统UUID>           /data     ext4    defaults,noatime,nofail             0      2
+UUID=<swap的UUID>             none      swap    sw                                  0      0
+tmpfs                         /tmp      tmpfs   defaults,noatime,mode=1777,size=2G  0      0
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| 设备 | 推荐 `UUID=`（`blkid` 查）；也可 `/dev/disk/by-uuid/...`、`LABEL=`、LVM 的 `/dev/mapper/vg-lv`；`tmpfs` 写 `tmpfs` |
+| 挂载点 | 必须先 `mkdir` 存在；swap 填 `none` |
+| 类型 | `ext4`、`xfs`、`vfat`、`nfs`、`nfs4`、`cifs`、`tmpfs`、`swap` |
+| 选项 | `defaults`（rw,suid,dev,exec,auto,nouser,async）可被后面的覆盖；见下表 |
+| dump | 几乎总是 `0`（给老 `dump` 备份工具用） |
+| pass | 开机 fsck 顺序：根文件系统 `1`，其它 ext 文件系统 `2`，不检查填 `0`（xfs 一般 `0`） |
+
+| 常用挂载选项 | 作用 |
+| --- | --- |
+| `noatime` | 不更新访问时间，减少写放大（大多数盘可用；`relatime` 是默认） |
+| `nodev` / `nosuid` / `noexec` | 禁止设备文件 / setuid / 执行；用于 `/tmp`、`/var/tmp`、数据盘、上传目录 |
+| `ro` | 只读；应急、取证、检查 |
+| `errors=remount-ro` | ext4 出错时自动只读（默认行为，防止扩大损坏） |
+| `nofail` | 设备不存在时开机继续（云盘/移动盘/U 盘必加，避免卡进 emergency） |
+| `_netdev` | 网络挂载，等网络就绪后再挂载 |
+| `x-systemd.automount` + `x-systemd.idle-timeout=600` | 访问时才挂、闲置自动卸载（网络盘/不常用盘） |
+| `uid=1000,gid=1000,umask=022` | vfat/NTFS/CIFS 的属主/权限映射（Linux 权限位在 FAT 上另有语义） |
+| `bind` | 把已有目录挂载到另一处（`/srv/app /srv/app-orig` 用 `none bind`） |
+
+```bash
+sudo cp /etc/fstab /etc/fstab.bak.$(date +%F)    # 改前备份
+sudo findmnt --verify                            # 检查 fstab 语法/设备/挂载点（推荐）
+sudo mount -a                                   # 不改重启，先验证能挂；报错就别重启，先修
+sudo mount -o remount,noexec,nosuid /tmp        # 临时改已挂载选项（能否生效看挂载点与文件系统）
+findmnt -no OPTIONS /data                       # 确认实际生效的选项
+```
+
+- **fstab 写错可能开机进 emergency 模式**：一定要用 `findmnt --verify` + `mount -a` 验证；云主机保留一个已登录会话并先快照；
+- `nofail` 只保证开机不等设备，不会让挂载失败的写入变成功；要读数据的服务必须加 `RequiresMountsFor=/data`（systemd）或 `After=` 依赖；
+- 改 UUID/重新格式化后，fstab 里的 UUID 会变：`sudo blkid` 重新取；移动盘换盘符不影响 UUID 方式；
+- `mount /data` 报 `mount point does not exist`：先 `mkdir -p`；报 `already mounted`：`findmnt /data` 看谁占着；
+- `systemctl daemon-reload` 在改 fstab/挂载 unit 后执行，让 systemd 重新生成挂载单元。
+
+## 9. fsck / xfs_repair 与「只读」应急
+
+```bash
+sudo findmnt /data                  # 确认文件系统是否挂载、挂载点、设备
+sudo umount /data                   # 检查前必须卸载（或只读挂载时检查 ext4）
+sudo e2fsck -f /dev/sdb1            # ext4 强制检查（fsck 会调用对应工具）
+sudo xfs_repair -n /dev/sdb1        # xfs 只检查不修（必须在未挂载时运行）
+sudo xfs_repair /dev/sdb1           # xfs 修复（必须在未挂载时运行）
+sudo tune2fs -l /dev/sdb1 | head    # ext 文件系统信息（卷标、UUID、特性、挂载计数）
+```
+
+- **绝不要对已读写挂载的文件系统运行 `fsck`/`xfs_repair`**（会破坏数据）；已挂载的 ext4 可以 `fsck -n` 只读检查的版本支持有限，稳妥做法仍是卸载或进救援模式；
+- 根文件系统出问题：从 Live CD/救援模式启动，或云平台挂载系统盘到救援实例上修；只读应急可 `sudo mount -o remount,ro /`，但正在写的进程会受影响；
+- **xfs 没有传统 fsck**：用 `xfs_repair`；若日志未回放（`xfs_repair` 报 `log is dirty`），先尝试正常挂载再卸载让它回放；不要随意 `xfs_repair -L`（清日志可能丢数据）；
+- 症状：`dmesg -T | grep -iE 'ext4|XFS|I/O error'`、`findmnt -no OPTIONS /` 变成 `ro`、文件操作报 `Read-only file system`；先查底层磁盘/云盘是否脱机，再查文件系统；
+- 修复完成后 `sudo mount /data` 并对照备份验证关键数据；`/lost+found` 里是恢复出的碎片文件，需要人工辨认。
+
+## 10. swap、tmpfs 与云盘扩容（速览）
+
+**swap：**
+
+```bash
+swapon --show                  # 已启用的 swap
+free -h                        # 用了一看便知
+# 创建 2G swapfile（ext4/xfs 常用 fallocate；btrfs 见下）
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+# /etc/fstab 加：/swapfile none swap sw 0 0
+# 调整倾向：临时 sysctl vm.swappiness=10；永久 /etc/sysctl.d/99-swap.conf
+```
+
+- swap 不是“内存不够的补丁”就完了：OOM 前它能给慢速任务缓冲；但数据库/延迟敏感服务要限制 swap，监控 `si/so`、`vmstat`；
+- `sudo swapoff -a` 前确认内存足够容纳已换出页；删 swapfile 前先 `swapoff`；
+- btrfs 上创建 swapfile：`btrfs filesystem mkswapfile --size 2g /swapfile`（或 `dd` 写零，不要用 fallocate）；
+- 容器内一般不允许 `swapon`（权限/系统调用受限）。
+
+**tmpfs：**
+
+```bash
+sudo mount -t tmpfs -o size=1G,mode=1777 tmpfs /mnt/ramdisk    # 临时；重启即失
+findmnt /dev/shm /run /tmp                                      # 看哪些已是 tmpfs
+df -h /dev/shm /tmp
+```
+
+- tmpfs 占内存（可换出），`df` 里的用量是内存占用；**不要往里放需要持久化的数据**；
+- `/tmp` 用 tmpfs 可减少磁盘写，但大文件会吃内存；`/tmp` 加 `noexec,nosuid,nodev` 是常见加固；
+- `/dev/shm` 默认是内存文件系统（共享内存/某些数据库/浏览器用），大小通常为内存一半；容器里默认 64M，Docker `--shm-size` 可调。
+
+**云盘扩容：**
+
+```bash
+lsblk                                   # 先看云控制台扩容后的磁盘/分区大小
+sudo growpart /dev/sda 2                # 扩分区（云盘根盘常见 /dev/sda2 或 /dev/vda2；先装 growpart）
+sudo resize2fs /dev/sda2                # ext4；xfs 用 sudo xfs_growfs /
+# LVM 上：sudo pvresize /dev/sdb && sudo lvextend -r -l +100%FREE /dev/vg0/data
+df -h                                   # 验证
+```
+
+- **顺序**：云控制台扩云盘 → 系统内扩分区 → 扩文件系统；只做了第一步 `df` 不会变；
+- `growpart` 报没有该命令：`apt install cloud-guest-utils` / `dnf install cloud-utils-growpart`；分区号看 `lsblk`（`/dev/nvme0n1p1` 的分区号是 1）；
+- 没有分区、整盘直接格式化的盘：直接 `resize2fs /dev/sdb` / `xfs_growfs /data`；
+- LVM/RAID/多盘/Windows 双系统扩容风险更高，先快照/备份；完整步骤见 [高级存储与网络文件系统](/linux/storage-advanced.html)。
+
+> 相关：[磁盘与文件清理](/linux/disk-cleanup.html)、[高级存储与网络文件系统](/linux/storage-advanced.html)、[目录结构（FHS）](/linux/filesystem.html)、[Linux 权限系统](/linux/permissions.html)（挂载选项、`/tmp`、文件权限）、[压缩与归档](/linux/compress.html)、[启动、内核与硬件](/linux/boot-kernel.html)（救援模式）。
